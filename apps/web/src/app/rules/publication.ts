@@ -8,6 +8,20 @@ const documentTitles = {
 
 type DocumentId = keyof typeof documentTitles;
 
+const documentDescriptions: Record<DocumentId, string> = {
+  "user-agreement": "Как пользоваться STUDLY и какие обязанности есть у площадки и участников.",
+  offer: "Как согласовываются услуга, стоимость, срок и результат заказа.",
+  "payment-and-refunds": "Когда доступны платежи и как действовать при отмене или обращении за возвратом.",
+  privacy: "Какие персональные данные обрабатывает STUDLY и как обратиться по вопросам их обработки.",
+  "performer-terms": "Требования к исполнителям, размещению предложений и модерации.",
+};
+
+export function getLegalDocumentInfo(slug: string) {
+  if (!Object.hasOwn(documentTitles, slug)) return null;
+  const id = slug as DocumentId;
+  return { title: documentTitles[id], description: documentDescriptions[id] };
+}
+
 type LegalDocument = {
   version: string;
   effectiveDate: string;

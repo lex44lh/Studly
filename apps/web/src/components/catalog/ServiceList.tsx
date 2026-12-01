@@ -11,7 +11,10 @@ import { Icon } from "@/components/studly/Icon";
 export default function ServiceList({ query = "", limit, onPage, emptyState }: { query?: string; limit?: number; onPage?: (query: string) => void; emptyState?: ReactNode }) {
   const load = useCallback((signal: AbortSignal) => servicesClient.list(query, signal), [query]);
   const { data, error, retry } = useApiResource(query, load);
-  if (!data) return <div className="page-resource"><ApiState error={error} retry={retry} /></div>;
+  if (!data) return <>
+    {emptyState}
+    <div className="page-resource"><ApiState error={error} retry={retry} /></div>
+  </>;
   return <>
     <LiveFavoriteFeedback />
     {!limit && <p className="page-muted" role="status">Найдено: {data.count}</p>}

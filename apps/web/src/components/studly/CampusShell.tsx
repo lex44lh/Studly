@@ -25,7 +25,7 @@ const accountLinks = [
   ["/profile", "Профиль"], ["/create-service", "Предложить услугу"], ["/orders", "Мои заказы"], ["/notifications", "Уведомления"],
 ];
 const platformLinks = [
-  ["/support", "Контакты и реквизиты"], ["/safety", "Безопасность"], ["/rules", "Документы STUDLY"], ["/about", "О STUDLY"],
+  ["/safety", "Безопасность"], ["/rules", "Документы STUDLY"], ["/about", "О STUDLY"],
 ];
 
 type ManualTheme = "light" | "dark";

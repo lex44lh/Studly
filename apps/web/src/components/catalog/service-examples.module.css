@@ -15,18 +15,3 @@
 .grid {
   margin-block: 16px;
 }
-
-.card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.card h3 {
-  margin: 0;
-}
-
-.card a {
-  align-self: flex-start;
-  margin-top: auto;
-}
