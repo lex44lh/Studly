@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { Icon } from "@/components/studly/Icon";
 import { demoMode } from "@/lib/data-mode";
 import styles from "../information.module.css";
@@ -39,10 +38,6 @@ export default function SupportPage() {
           {preview && <p>Для публикации нужны данные зарегистрированного ИП, публичный адрес и телефон поддержки.</p>}
         </section>
       )}
-      <nav className="page-actions" aria-label="О платформе">
-        <Link href="/rules" className="page-button-secondary">Документы STUDLY</Link>
-        <Link href="/about" className="page-button-secondary">О STUDLY</Link>
-      </nav>
     </div>
   );
 }

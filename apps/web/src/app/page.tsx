@@ -8,6 +8,7 @@ import ServiceCard from "@/components/ServiceCard";
 import { useDemoCatalog } from "@/features/demo-workspace/catalog";
 import { demoMode } from "@/lib/api/catalog";
 import ServiceList from "@/components/catalog/ServiceList";
+import { ServiceExamples } from "@/components/catalog/ServiceExamples";
 import { Icon, type IconName } from "@/components/studly/Icon";
 
 export default function HomePage() {
@@ -39,19 +40,19 @@ export default function HomePage() {
         </form>
       </div><div className="home-ribbon" aria-hidden="true"><BrandMark size={120} /></div>
     </section>
-    <section className="page-section" aria-labelledby="home-categories"><div className="page-section-title"><h2 id="home-categories">Популярные категории</h2></div>
+    {demoMode && <section className="page-section" aria-labelledby="home-categories"><div className="page-section-title"><h2 id="home-categories">Популярные категории</h2></div>
       <div className="home-categories">{categories.map(category => <Link key={category.slug} href={`/category/${category.slug}`} className="home-category"><Icon name={category.icon} /><span>{category.title}</span><Icon name="arrow" /></Link>)}</div>
-    </section>
+    </section>}
+    {!demoMode && <section className="page-section" aria-labelledby="home-examples">
+      <div className="page-section-title"><h2 id="home-examples">Примеры услуг по предметам</h2></div>
+      <ServiceExamples />
+    </section>}
     <section className="page-section" aria-labelledby="home-services"><div className="page-section-title"><h2 id="home-services">{demoMode ? "Популярные услуги" : "Услуги"}</h2><Link href="/search">Весь каталог <Icon name="arrow" /></Link></div>
-      {demoMode ? <div className="page-grid">{popularServices.map(service => <ServiceCard key={service.id} {...service} isDemo />)}</div> : <ServiceList limit={4} />}
+      {demoMode ? <div className="page-grid">{popularServices.map(service => <ServiceCard key={service.id} {...service} isDemo />)}</div> : <ServiceList limit={4} emptyState={<p className="page-muted">Пока нет опубликованных услуг.</p>} />}
     </section>
     <div className="page-actions page-section">
-      <Link href="/search" className="page-button">Смотреть все услуги <Icon name="arrow" /></Link>
-      <Link href="/rules" className="page-button-secondary">Документы STUDLY</Link>
-      {!demoMode && <>
-        <Link href="/examples" className="page-button-secondary">Примеры услуг</Link>
-        <Link href="/support" className="page-button-secondary">Контакты и реквизиты</Link>
-      </>}
+      {demoMode ? <Link href="/rules" className="page-button-secondary">Документы STUDLY</Link>
+        : <Link href="/support" className="page-button-secondary">Контакты и реквизиты</Link>}
     </div>
   </div>;
 }
