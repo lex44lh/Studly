@@ -89,7 +89,7 @@
   .studly-app .sd-hero-top { margin-bottom:20px; }
 }
 @media (max-width:700px) {
-  .studly-app .service-detail { padding-bottom:80px; }
+  .studly-app .service-detail:not(.service-detail-example) { padding-bottom:80px; }
   .studly-app .sd-navigation { margin:-12px 0 14px; font-size:13px; }
   .studly-app .sd-main { gap:16px; }
   .studly-app .sd-panel { padding:22px 20px; }
@@ -97,6 +97,7 @@
   .studly-app .sd-kicker { font-size:9px; letter-spacing:.1em; }
   .studly-app .sd-hero-top { gap:8px; margin-bottom:22px; }
   .studly-app .sd-tag { max-width:calc(100% - 52px); font-size:12px; }
+  .studly-app .service-detail-example .sd-tag { max-width:100%; }
   .studly-app .sd-facts { gap:20px; padding-top:20px; }
   .studly-app .sd-facts strong { font-size:22px; }
   .studly-app .sd-facts span { font-size:12px; }

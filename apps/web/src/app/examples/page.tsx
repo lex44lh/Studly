@@ -13,7 +13,7 @@ export default async function ServiceExamplesPage({ searchParams }: { searchPara
   return (
     <div className="campus-page">
       <header className="page-heading"><h1>Примеры услуг</h1></header>
-      <ServiceExamples key={initialSubject} filters initialSubject={initialSubject} />
+      <ServiceExamples key={initialSubject} initialSubject={initialSubject} />
       <nav className="page-actions" aria-label="Разделы каталога">
         <Link href="/search" className="page-button-secondary">Перейти в каталог</Link>
       </nav>
