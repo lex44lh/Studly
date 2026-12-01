@@ -25,11 +25,10 @@ export default function RulesPage() {
             </Link>
           ))}
         </nav>
-      ) : <p className="page-muted">Документы готовятся к публикации.</p>}
-      <nav className="page-actions" aria-label="О платформе">
-        <Link href="/support" className="page-button-secondary">Контакты и реквизиты</Link>
-        <Link href="/about" className="page-button-secondary">О STUDLY</Link>
-      </nav>
+      ) : <section className={`page-panel ${styles.document}`} aria-label="Готовящиеся документы">
+        <p className="page-muted">Документы готовятся к публикации.</p>
+        <ul>{getLegalDocumentIndex().map(([id, title]) => <li key={id}>{title}</li>)}</ul>
+      </section>}
     </div>
   );
 }

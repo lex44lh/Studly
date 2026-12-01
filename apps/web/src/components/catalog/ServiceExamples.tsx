@@ -1,86 +1,55 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
-import { Icon } from "@/components/studly/Icon";
+import { examplePrice, serviceExamples } from "./service-examples";
+import styles from "./service-examples.module.css";
 
-export const serviceExampleNotice = "Демонстрационный пример. Заказ и оплата недоступны";
+const subjects = [...new Set(serviceExamples.map(example => example.subject))];
+const formats = [...new Set(serviceExamples.map(example => example.format))];
 
-export const serviceExamples = [
-  {
-    slug: "math",
-    kind: "math",
-    symbol: "∑",
-    subject: "Математика",
-    title: "Подготовка к экзамену по математике",
-    performer: "Мария Волкова",
-    initials: "МВ",
-    price: 1200,
-    duration: 60,
-    included: "По видеосвязи разбираем две задачи по производным и интегралам. Студент самостоятельно решает похожую задачу и получает обратную связь.",
-    result: "Конспект с ходом разбора и одна задача для самостоятельной практики.",
-  },
-  {
-    slug: "python",
-    kind: "code",
-    symbol: "{ }",
-    subject: "Программирование",
-    title: "Консультация по Python",
-    performer: "Алексей Орлов",
-    initials: "АО",
-    price: 1500,
-    duration: 60,
-    included: "По видеосвязи разбираем один скрипт студента объёмом до 100 строк, читаем сообщения об ошибках и обсуждаем способы отладки.",
-    result: "Заметки по разбору и короткие примеры кода для самостоятельной доработки.",
-  },
-  {
-    slug: "graphics",
-    kind: "career",
-    symbol: "↗",
-    subject: "Инженерная графика",
-    title: "Разбор по инженерной графике",
-    performer: "Ирина Белова",
-    initials: "ИБ",
-    price: 1400,
-    duration: 60,
-    included: "По видеосвязи разбираем построение трёх проекций детали и правила оформления учебного чертежа.",
-    result: "Учебная схема с пояснениями для самостоятельного выполнения чертежа.",
-  },
-] as const;
+export function ServiceExamples({ filters = false }: { filters?: boolean }) {
+  const [subject, setSubject] = useState("");
+  const [format, setFormat] = useState("");
+  const examples = serviceExamples.filter(example =>
+    (!subject || example.subject === subject) && (!format || example.format === format));
 
-const rubles = new Intl.NumberFormat("ru-RU");
-
-export function serviceExamplePrice(price: number) {
-  return `${rubles.format(price)} ₽`;
-}
-
-export function ServiceExamples() {
   return (
-    <section className="page-section" aria-label="Примеры услуг">
-      <div className="page-section-title"><h2>Примеры услуг</h2></div>
-      <div className="service-grid">
-        {serviceExamples.map(example => (
-          <article key={example.slug} className="service-card" data-kind={example.kind}>
-            <div className="service-cover">
-              <span className="cover-label">{example.subject}</span>
-              <span className="cover-symbol" aria-hidden="true">{example.symbol}</span>
-            </div>
-            <div className="card-body">
-              <h3 className="service-title">{example.title}</h3>
-              <p className="service-description">{serviceExampleNotice}</p>
-              <div className="performer">
-                <span className="avatar" aria-hidden="true">{example.initials}</span>
-                <span className="performer-copy">
-                  <strong className="performer-name">{example.performer}</strong>
-                  <span className="performer-specialty">Тестовый профиль</span>
-                </span>
-              </div>
-              <div className="card-bottom">
-                <span className="price-block"><strong className="price">{serviceExamplePrice(example.price)}</strong></span>
-                <span className="delivery"><Icon name="clock" />{example.duration} минут</span>
-              </div>
-              <Link className="detail-btn" href={`/examples/${example.slug}`} aria-label={`Посмотреть пример: ${example.title}`}>Посмотреть пример</Link>
-            </div>
+    <>
+      <p className="page-muted">Демонстрационные услуги. Заказ и оплата недоступны.</p>
+      {filters && <div className={styles.filters}>
+        <label>
+          Предмет
+          <select className="sort-select" value={subject} onChange={event => setSubject(event.target.value)}>
+            <option value="">Все предметы</option>
+            {subjects.map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        <label>
+          Вид помощи
+          <select className="sort-select" value={format} onChange={event => setFormat(event.target.value)}>
+            <option value="">Все виды помощи</option>
+            {formats.map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+        {(subject || format) && <button className="page-button-secondary" type="button" onClick={() => {
+          setSubject("");
+          setFormat("");
+        }}>Сбросить фильтры примеров</button>}
+      </div>}
+      {examples.length ? <div className={`page-grid ${styles.grid}`}>
+        {examples.map(example => (
+          <article className={`page-panel ${styles.card}`} key={example.id}>
+            <p className="page-muted">{example.subject} · {example.format}</p>
+            <h3>{example.title}</h3>
+            <p>{example.performer} · Тестовый профиль</p>
+            <p><strong>{examplePrice.format(example.price)} ₽</strong> · {example.minutes} мин.</p>
+            <Link className="page-button-secondary" href={`/examples/${example.id}`} aria-label={`Посмотреть пример: ${example.title}`}>
+              Посмотреть пример
+            </Link>
           </article>
         ))}
-      </div>
-    </section>
+      </div> : <p className="page-muted" role="status">Примеров с такими фильтрами нет.</p>}
+    </>
   );
 }
