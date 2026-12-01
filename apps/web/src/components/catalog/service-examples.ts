@@ -1,3 +1,5 @@
+import type { HelpType, Subject } from "@/lib/catalog/taxonomy";
+
 export const serviceExamples = [
   {
     id: "math",
@@ -32,6 +34,16 @@ export const serviceExamples = [
     price: 1400,
     minutes: 60,
   },
-];
+] satisfies {
+  id: string;
+  title: string;
+  subject: Subject;
+  format: HelpType;
+  performer: string;
+  details: string;
+  result: string;
+  price: number;
+  minutes: number;
+}[];
 
 export const examplePrice = new Intl.NumberFormat("ru-RU");

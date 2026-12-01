@@ -12,6 +12,8 @@
 
 ## Сеансы
 
+- [Страницы примеров, предметы и фильтры — 01.12.2026](frontend/catalog/2026-12-01_22-11_catalog-examples-and-subjects.md)
+
 - [Карточки, главная и документы перед проверкой эквайринга — 01.12.2026](frontend/api-integration/2026-12-01_21-55_campus-bank-polish.md)
 
 - [Меню, документы и примеры после банковской выкладки — 01.12.2026](frontend/api-integration/2026-12-01_21-25_bank-live-ui-followup.md)

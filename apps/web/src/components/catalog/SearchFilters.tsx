@@ -24,12 +24,12 @@ export function SearchFilters({ values, isDemo, onMinPrice, onMaxPrice, onDurati
         <div className="price-inputs">
           <div><label htmlFor={`${id}-min`}>От</label>
             <input id={`${id}-min`} type="text" inputMode="decimal" value={values.minPrice}
-              placeholder="0" aria-invalid={price.invalidMin || price.invalidRange}
+              placeholder="От" aria-invalid={price.invalidMin || price.invalidRange}
               aria-describedby={price.error ? `${id}-price-error` : undefined} onChange={event => onMinPrice(normalizePriceInput(event.target.value))} />
           </div>
           <div><label htmlFor={`${id}-max`}>До</label>
             <input id={`${id}-max`} type="text" inputMode="decimal" value={values.maxPrice}
-              placeholder="Любая" aria-invalid={price.invalidMax || price.invalidRange}
+              placeholder="До" aria-invalid={price.invalidMax || price.invalidRange}
               aria-describedby={price.error ? `${id}-price-error` : undefined} onChange={event => onMaxPrice(normalizePriceInput(event.target.value))} />
           </div>
         </div>

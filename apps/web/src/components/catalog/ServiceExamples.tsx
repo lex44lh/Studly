@@ -1,15 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { helpTypes, subjects } from "@/lib/catalog/taxonomy";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { examplePrice, serviceExamples } from "./service-examples";
 import styles from "./service-examples.module.css";
 
-const subjects = [...new Set(serviceExamples.map(example => example.subject))];
-const formats = [...new Set(serviceExamples.map(example => example.format))];
-
-export function ServiceExamples({ filters = false, initialSubject = "" }: { filters?: boolean; initialSubject?: string }) {
-  const [subject, setSubject] = useState(subjects.includes(initialSubject) ? initialSubject : "");
+export function ServiceExamples({ initialSubject = "" }: { initialSubject?: string } = {}) {
+  const [subject, setSubject] = useState(subjects.some(value => value === initialSubject) ? initialSubject : "");
   const [format, setFormat] = useState("");
   const examples = serviceExamples.filter(example =>
     (!subject || example.subject === subject) && (!format || example.format === format));
@@ -17,7 +15,7 @@ export function ServiceExamples({ filters = false, initialSubject = "" }: { filt
   return (
     <>
       <p className="page-muted">Демонстрационные услуги. Заказ и оплата недоступны.</p>
-      {filters && <div className={styles.filters}>
+      <div className={styles.filters}>
         <label>
           Предмет
           <select className="sort-select" value={subject} onChange={event => setSubject(event.target.value)}>
@@ -29,14 +27,14 @@ export function ServiceExamples({ filters = false, initialSubject = "" }: { filt
           Вид помощи
           <select className="sort-select" value={format} onChange={event => setFormat(event.target.value)}>
             <option value="">Все виды помощи</option>
-            {formats.map(value => <option key={value}>{value}</option>)}
+            {helpTypes.map(value => <option key={value}>{value}</option>)}
           </select>
         </label>
         {(subject || format) && <button className="page-button-secondary" type="button" onClick={() => {
           setSubject("");
           setFormat("");
         }}>Сбросить фильтры примеров</button>}
-      </div>}
+      </div>
       {examples.length ? <div className={`page-grid ${styles.grid}`}>
         {examples.map(example => (
           <CampusServiceCard key={example.id} exampleHref={`/examples/${example.id}`} title={example.title}

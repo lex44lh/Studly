@@ -200,7 +200,7 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
 
       {!demoMode && !compact && <section className="page-section" aria-labelledby="catalog-examples">
         <div className="page-section-title"><h2 id="catalog-examples">Примеры услуг</h2></div>
-        <ServiceExamples filters />
+        <ServiceExamples />
       </section>}
 
       <dialog className="filter-dialog" id="search-filter-dialog" ref={filterDialog} aria-labelledby="search-filter-title"
