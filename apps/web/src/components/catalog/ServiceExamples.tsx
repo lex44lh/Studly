@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { examplePrice, serviceExamples } from "./service-examples";
 import styles from "./service-examples.module.css";
 
 const subjects = [...new Set(serviceExamples.map(example => example.subject))];
 const formats = [...new Set(serviceExamples.map(example => example.format))];
 
-export function ServiceExamples({ filters = false }: { filters?: boolean }) {
-  const [subject, setSubject] = useState("");
+export function ServiceExamples({ filters = false, initialSubject = "" }: { filters?: boolean; initialSubject?: string }) {
+  const [subject, setSubject] = useState(subjects.includes(initialSubject) ? initialSubject : "");
   const [format, setFormat] = useState("");
   const examples = serviceExamples.filter(example =>
     (!subject || example.subject === subject) && (!format || example.format === format));
@@ -39,15 +39,9 @@ export function ServiceExamples({ filters = false }: { filters?: boolean }) {
       </div>}
       {examples.length ? <div className={`page-grid ${styles.grid}`}>
         {examples.map(example => (
-          <article className={`page-panel ${styles.card}`} key={example.id}>
-            <p className="page-muted">{example.subject} · {example.format}</p>
-            <h3>{example.title}</h3>
-            <p>{example.performer} · Тестовый профиль</p>
-            <p><strong>{examplePrice.format(example.price)} ₽</strong> · {example.minutes} мин.</p>
-            <Link className="page-button-secondary" href={`/examples/${example.id}`} aria-label={`Посмотреть пример: ${example.title}`}>
-              Посмотреть пример
-            </Link>
-          </article>
+          <CampusServiceCard key={example.id} exampleHref={`/examples/${example.id}`} title={example.title}
+            category={example.subject} helpType={example.format} seller={example.performer}
+            price={`${examplePrice.format(example.price)} ₽`} duration={`${example.minutes} мин.`} />
         ))}
       </div> : <p className="page-muted" role="status">Примеров с такими фильтрами нет.</p>}
     </>

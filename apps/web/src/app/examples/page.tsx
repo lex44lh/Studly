@@ -7,11 +7,13 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true },
 };
 
-export default function ServiceExamplesPage() {
+export default async function ServiceExamplesPage({ searchParams }: { searchParams: Promise<{ subject?: string | string[] }> }) {
+  const { subject } = await searchParams;
+  const initialSubject = typeof subject === "string" ? subject : "";
   return (
     <div className="campus-page">
       <header className="page-heading"><h1>Примеры услуг</h1></header>
-      <ServiceExamples filters />
+      <ServiceExamples key={initialSubject} filters initialSubject={initialSubject} />
       <nav className="page-actions" aria-label="Разделы каталога">
         <Link href="/search" className="page-button-secondary">Перейти в каталог</Link>
       </nav>

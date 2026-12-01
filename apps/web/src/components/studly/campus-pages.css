@@ -39,6 +39,7 @@
 .studly-app .home-search { display:flex; align-items:center; gap:12px; padding:8px 8px 8px 18px; margin-top:28px; background:var(--surface); border:1px solid var(--line); border-radius:15px; }
 .studly-app .home-search input { flex:1; min-width:0; border:0; background:transparent; font-size:16px; min-height:44px; width:100%; }
 .studly-app .home-categories { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+.studly-app .home-subjects { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .studly-app .home-category { display:flex; flex-direction:column; gap:18px; padding:20px; min-height:145px; background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); font-weight:650; }
 .studly-app .home-category>.icon { width:26px; height:26px; color:var(--accent-ink); }
 .studly-app .home-category .icon:last-child { margin-left:auto; width:18px; height:18px; }
