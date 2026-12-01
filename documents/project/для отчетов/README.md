@@ -12,6 +12,8 @@
 
 ## Сеансы
 
+- [Frontend для повторной проверки эквайринга — 01.12.2026](frontend/api-integration/2026-12-01_15-10_frontend-bank-readiness.md)
+
 - [Управление STUDLY и проверка перед запуском — 25.11.2026](frontend/api-integration/2026-11-25_22-03_studly-operations-guide.md)
 
 - [Исправления безопасности и выкладка Frontend — 25.11.2026](frontend/api-integration/2026-11-25_21-42_frontend-security-release.md)
