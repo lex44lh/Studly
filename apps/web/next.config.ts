@@ -15,8 +15,6 @@ const nextConfig: NextConfig = {
     return [{
       source: "/:path((?!api(?:/|$)).*)",
       headers: [
-        // Telegram Web embeds the Mini App. Native Telegram clients do not need a frame exception.
-        { key: "Content-Security-Policy", value: "frame-ancestors 'self' https://web.telegram.org; object-src 'none'; base-uri 'self'" },
         { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
         { key: "X-Content-Type-Options", value: "nosniff" },
         // Match the Django responses served on the same host.

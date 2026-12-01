@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import AppShell from "@/components/AppShell";
@@ -11,16 +12,17 @@ export const metadata: Metadata = {
   description: "Student Services Marketplace",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const nonce = (await headers()).get("x-studly-nonce") ?? undefined;
   return (
     <html lang="ru" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: campusThemeBootstrap }} /></head>
+      <head><script nonce={nonce} dangerouslySetInnerHTML={{ __html: campusThemeBootstrap }} /></head>
       <body>
-        <AuthProvider><AppShell>{children}</AppShell></AuthProvider>
+        <AuthProvider nonce={nonce}><AppShell>{children}</AppShell></AuthProvider>
       </body>
     </html>
   );

@@ -23,7 +23,7 @@ function messageFor(error: unknown) {
   return "Не удалось проверить вход. Проверьте подключение API и повторите попытку.";
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children, nonce }: { children: ReactNode; nonce?: string }) {
   const pathname = usePathname();
   const emailScreen = pathname === "/auth/email" || pathname.startsWith("/auth/email/");
   const [state, setState] = useState<AuthState>(initial);
@@ -141,7 +141,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [run, sdkReady]);
 
   return <AuthContext.Provider value={{ state: demoMode ? { status: "anonymous", user: null, message: "Демо: вход и серверная сессия не выполняются." } : state, sdkReady, refresh: () => { loggedOut.current = false; void run(); }, logout: () => { void run(true); } }}>
-    {!demoMode && !emailScreen && <Script src="https://telegram.org/js/telegram-web-app.js?64" strategy="afterInteractive"
+    {!demoMode && !emailScreen && <Script src="https://telegram.org/js/telegram-web-app.js?64" strategy="afterInteractive" nonce={nonce}
       onReady={() => setSdkReady(true)} onError={() => setSdkReady(true)} />}
     {children}
   </AuthContext.Provider>;

@@ -1,18 +1,25 @@
 import Link from "next/link";
 import { Icon } from "@/components/studly/Icon";
+import { demoMode } from "@/lib/data-mode";
 import styles from "../information.module.css";
 import { getApprovedLegalPublication } from "../rules/publication";
 import { legalPreviewEnabled } from "../rules/preview";
 
+const registeredOperator = {
+  name: "ИП Пихельсон Александр Дмитриевич",
+  inn: "262810778741",
+  ogrnip: "326265100183719",
+} as const;
+
 export default function SupportPage() {
-  const operator = getApprovedLegalPublication()?.operator;
+  const approvedOperator = getApprovedLegalPublication()?.operator;
+  const operator = approvedOperator ?? (demoMode ? null : registeredOperator);
   const preview = !operator && legalPreviewEnabled();
   return (
     <div className={`campus-page ${styles.page}`}>
       <header className={styles.heading}>
         <p className="page-eyebrow">О платформе</p>
         <h1 className="page-heading">Контакты и реквизиты</h1>
-        <p className="page-muted">Раздел связи со STUDLY.</p>
       </header>
       {operator ? (
         <section className={`page-panel ${styles.document}`} aria-labelledby="operator-title">
@@ -20,9 +27,9 @@ export default function SupportPage() {
           <dl>
             <dt>ИНН</dt><dd>{operator.inn}</dd>
             <dt>ОГРНИП</dt><dd>{operator.ogrnip}</dd>
-            <dt>Адрес для корреспонденции</dt><dd>{operator.address}</dd>
-            <dt>Телефон поддержки</dt><dd><a href={`tel:${operator.phone.replace(/[^+\d]/g, "")}`}>{operator.phone}</a></dd>
-            {operator.email && <><dt>Электронная почта</dt><dd><a href={`mailto:${operator.email}`}>{operator.email}</a></dd></>}
+            {approvedOperator?.address && <><dt>Адрес для корреспонденции</dt><dd>{approvedOperator.address}</dd></>}
+            {approvedOperator?.phone && <><dt>Телефон поддержки</dt><dd><a href={`tel:${approvedOperator.phone.replace(/[^+\d]/g, "")}`}>{approvedOperator.phone}</a></dd></>}
+            {approvedOperator?.email && <><dt>Электронная почта</dt><dd><a href={`mailto:${approvedOperator.email}`}>{approvedOperator.email}</a></dd></>}
           </dl>
         </section>
       ) : (

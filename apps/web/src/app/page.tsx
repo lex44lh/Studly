@@ -48,6 +48,10 @@ export default function HomePage() {
     <div className="page-actions page-section">
       <Link href="/search" className="page-button">Смотреть все услуги <Icon name="arrow" /></Link>
       <Link href="/rules" className="page-button-secondary">Документы STUDLY</Link>
+      {!demoMode && <>
+        <Link href="/examples" className="page-button-secondary">Примеры услуг</Link>
+        <Link href="/support" className="page-button-secondary">Контакты и реквизиты</Link>
+      </>}
     </div>
   </div>;
 }

@@ -11,6 +11,7 @@ import { ApiError, apiErrorMessage, pagePath } from "@/lib/api/client";
 import BrandMark from "@/components/BrandMark";
 import { useApiResource } from "@/components/catalog/ApiState";
 import { SearchFilters } from "@/components/catalog/SearchFilters";
+import { ServiceExamples } from "@/components/catalog/ServiceExamples";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { Icon } from "@/components/studly/Icon";
 import { Button, StatusPanel } from "@/components/studly/primitives";
@@ -196,6 +197,8 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
           )}
         </section>
       </div>
+
+      {!demoMode && !compact && <ServiceExamples />}
 
       <dialog className="filter-dialog" id="search-filter-dialog" ref={filterDialog} aria-labelledby="search-filter-title"
         onClose={event => { if (!event.currentTarget.open) setDraftFilters(null); }}>
