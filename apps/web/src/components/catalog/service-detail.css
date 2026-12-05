@@ -118,3 +118,10 @@
 @media (prefers-reduced-motion:reduce) {
   .studly-app .service-detail button:active:not(:disabled) { transform:none; }
 }
+
+.studly-app .sd-main{gap:0;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);box-shadow:var(--shadow)}
+.studly-app .sd-main>.sd-panel,.studly-app .sd-cover{border:0;border-radius:0;box-shadow:none}
+.studly-app .sd-main>.sd-panel+.sd-panel{border-top:1px solid var(--line)}
+.studly-app .sd-cover .service-cover{height:clamp(130px,24vw,240px)}
+.studly-app .sd-conditions{padding:14px 28px 22px}
+.studly-app .sd-order-action{margin-top:12px}

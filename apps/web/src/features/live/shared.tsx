@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { authClient } from "@/lib/api/auth";
-import { apiErrorMessage } from "@/lib/api/client";
+import { ApiError, apiErrorMessage } from "@/lib/api/client";
 import { demoMode, emailAuthUiEnabled } from "@/lib/data-mode";
 
 export function LiveState({ error, loading, retry }: { error?: unknown; loading?: boolean; retry?: () => void }) {
@@ -50,7 +50,7 @@ export function LiveAccess({ children }: { children: ReactNode }) {
 }
 
 /** Resource identity includes the server account; stale data is hidden during render. */
-export function useLiveResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>) {
+export function useLiveResource<T>(key: string | null, load: (signal: AbortSignal) => Promise<T>, refreshMs?: number) {
   const { state: auth } = useAuth();
   const scope = key === null ? null : `${auth.status}:${auth.user?.id ?? "guest"}:${auth.identityEpoch ?? 0}:${key}`;
   const [attempt, setAttempt] = useState(0);
@@ -61,13 +61,36 @@ export function useLiveResource<T>(key: string | null, load: (signal: AbortSigna
   useEffect(() => {
     if (requestScope === null || demoMode) return;
     const controller = new AbortController();
-    loader.current(controller.signal).then(data => {
-      if (!controller.signal.aborted) setResult({ key: requestScope, data });
-    }).catch(error => {
-      if (!controller.signal.aborted) setResult({ key: requestScope, error });
-    });
-    return () => controller.abort();
-  }, [requestScope]);
+    let timer: ReturnType<typeof setTimeout>;
+    let running = false;
+    async function read() {
+      if (running || controller.signal.aborted) return;
+      running = true;
+      clearTimeout(timer);
+      let canRefresh = true;
+      try {
+        const data = await loader.current(controller.signal);
+        if (!controller.signal.aborted) setResult({ key: requestScope!, data });
+      } catch (error) {
+        const forbidden = error instanceof ApiError && [401, 403, 404].includes(error.status);
+        canRefresh = !forbidden;
+        if (!controller.signal.aborted) setResult(previous => ({
+          key: requestScope!,
+          data: refreshMs && !forbidden && previous.key === requestScope ? previous.data : undefined,
+          error,
+        }));
+      } finally {
+        running = false;
+        if (refreshMs && canRefresh && !controller.signal.aborted) timer = setTimeout(tick, refreshMs);
+      }
+    }
+    function tick() {
+      if (document.visibilityState === "visible") void read();
+      else if (refreshMs) timer = setTimeout(tick, refreshMs);
+    }
+    void read();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [requestScope, refreshMs]);
   const current = result.key === requestScope ? result : undefined;
   return { data: current?.data, error: current?.error, loading: scope !== null && !demoMode && !current?.data && !current?.error,
     reload: () => { setResult({ key: "" }); setAttempt(value => value + 1); } };

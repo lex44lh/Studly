@@ -260,9 +260,19 @@ function CabinetPanel({ role, snapshot, refreshKey }: { role: RegistrationRole; 
   </section>;
 }
 
+type CabinetRole = "customer" | "performer";
+const isCabinetRole = (value: string | null): value is CabinetRole => value === "customer" || value === "performer";
+
 function AccountBody() {
   const { state: auth, logout } = useAuth();
   const params = useSearchParams(); const router = useRouter();
+  const roleKey = `studly:profile-mode:${auth.user?.id}`;
+  const [preferredRole, setPreferredRole] = useState<CabinetRole | null>(() => {
+    try {
+      const value = window.localStorage.getItem(roleKey);
+      return isCabinetRole(value) ? value : null;
+    } catch { return null; }
+  });
   const [refresh, setRefresh] = useState(0);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [profileDirty, setProfileDirty] = useState(false);
@@ -302,7 +312,15 @@ function AccountBody() {
     </section></div>;
   }
   const requested = params.get("role");
-  const role = requested === "customer" || requested === "performer" ? requested : account.registration.roles[0];
+  const role = preferredRole && account.capabilities[preferredRole] ? preferredRole
+    : isCabinetRole(requested) && account.capabilities[requested] ? requested
+    : account.registration.roles.find(item => account.capabilities[item]);
+  function selectRole(next: CabinetRole) {
+    if (portfolioDirtyRef.current || !account.capabilities[next]) return;
+    setPreferredRole(next);
+    try { window.localStorage.setItem(roleKey, next); } catch { /* The selected mode remains available here. */ }
+    router.replace(`/profile?role=${next}`, { scroll: false });
+  }
   const allowed = role && account.capabilities[role];
   const refreshKey = `${refresh}:${moderation.revision}`;
   return <div className={styles.page}><header className={styles.heading}><p className={styles.eyebrow}>Мой STUDLY</p><div className={styles.identity}><Avatar registration={account.registration} revision={moderation.revision} /><div><h1>{account.registration.profile.display_name || "Мой аккаунт"}</h1>{account.registration.profile.university && <p>{account.registration.profile.university}</p>}{account.registration.profile.city && <p className={styles.city}>{account.registration.profile.city}</p>}</div></div>
@@ -315,7 +333,7 @@ function AccountBody() {
     <LiveState loading={resource.loading} error={resource.error} retry={resource.reload} />
     {writer.error && <div className={styles.error} role="alert"><p>{writer.error}</p>{writer.uncertain && writer.replayable ? <button className={styles.secondary} type="button" disabled={writer.busy} onClick={writer.retry}>Повторить исходную операцию с тем же ключом</button> : <button className={styles.secondary} type="button" disabled={writer.busy} onClick={writer.refresh}>Загрузить актуальные данные</button>}</div>}
     {writer.notice && <p className={styles.success} role="status">{writer.notice}</p>}
-    <fieldset className={styles.roleFieldset} disabled={writer.blocked || portfolioDirty}><legend>Режим кабинета</legend><div className={styles.roleSwitch}>{(["customer", "performer"] as const).filter(item => account.capabilities[item]).map(item => <button type="button" key={item} aria-pressed={item === role} onClick={() => { if (!portfolioDirtyRef.current) router.replace(`/profile?role=${item}`); }}>{item === "customer" ? "Заказчик" : "Исполнитель"}</button>)}</div><p>Роль меняет вид кабинета. Сервер проверяет доступ к каждому действию.</p></fieldset>
+    <fieldset className={styles.roleFieldset} disabled={writer.blocked || portfolioDirty}><legend>Режим кабинета</legend><div className={styles.roleSwitch}>{(["customer", "performer"] as const).filter(item => account.capabilities[item]).map(item => <button type="button" key={item} aria-pressed={item === role} onClick={() => selectRole(item)}>{item === "customer" ? "Заказчик" : "Исполнитель"}</button>)}</div></fieldset>
     <div className={styles.sections}>{allowed ? <CabinetPanel key={role} role={role} snapshot={snapshot} refreshKey={refreshKey} /> : <section className={styles.panel}><h2>Роль недоступна</h2><p className={styles.hint}>Добавьте нужную роль в данных аккаунта. Доступ появится после сохранения на сервере.</p></section>}
       {role === "performer" && account.capabilities.performer && <>{profileDirty && <p className={styles.locked} role="status">В профиле есть несохранённые изменения. Сначала сохраните их или загрузите актуальные данные, затем изменяйте портфолио и отправляйте профиль на модерацию.</p>}<div className={styles.performerGrid}><ModerationPanel moderation={moderation} writer={relatedWriter} revisions={revisions} /><PortfolioPanel moderation={moderation} writer={relatedWriter} refreshKey={refreshKey} revisions={revisions} onDirtyChange={updatePortfolioDirty} /></div><LiveOwnServices /></>}
       {portfolioDirty && <p className={styles.locked} role="status">В портфолио есть несохранённая работа. Её ввод сохранится при сохранении профиля. Перед сменой режима кабинета или аватара сохраните работу либо отмените её правки.</p>}

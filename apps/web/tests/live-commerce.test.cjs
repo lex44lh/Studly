@@ -153,10 +153,10 @@ test('opaque purchase persistence is isolated by account and extras; no snapshot
 });
 
 function uiHarness(apiOverrides = {}) {
-  const resources = new Map(), calls = [], frames = new Map();
+  const resources = new Map(), loaders = new Map(), calls = [], frames = new Map();
   const auth = { state: { status: 'authenticated', user: { id: 9, display_name: 'Fixture' } } };
   let current, currentName, currentProps, tree, dirty = false, effects = [], visited;
-  const hooks = { ...React,
+  const hooks = { ...React, useLayoutEffect() {},
     useState(initial) { const frame = current, i = frame.cursor++; if (!(i in frame.slots)) frame.slots[i] = typeof initial === 'function' ? initial() : initial; return [frame.slots[i], value => { const next = typeof value === 'function' ? value(frame.slots[i]) : value; if (!Object.is(next, frame.slots[i])) { frame.slots[i] = next; dirty = true; } }]; },
     useRef(initial) { const frame = current, i = frame.cursor++; return frame.slots[i] ??= { current: initial }; },
     useEffect(effect, deps) { const frame = current, i = frame.cursor++, previous = frame.dependencies.get(i); if (!previous || !deps || deps.some((x, n) => !Object.is(x, previous.deps[n]))) effects.push(() => { previous?.cleanup?.(); frame.dependencies.set(i, { deps, cleanup: effect() }); }); },
@@ -171,7 +171,7 @@ function uiHarness(apiOverrides = {}) {
   };
   const commerceMock = { ...api, commerceClient: { ...client,
     order: async id => latestOrder(id), orders: async () => page([]),
-    messages: async (id, next) => ({ next: null, previous: null, results: [...(next ? [] : resources.get(`messages:${id}`)?.results ?? []), ...(lastMessage ? [lastMessage] : [])] }),
+    messages: async (id, next) => ({ next: null, previous: null, results: [...(next ? [] : resources.get(`messages:${id}`) ?? []), ...(lastMessage ? [lastMessage] : [])] }),
     securityCase: async id => lastCase ?? resources.get(`security-appeal:${id}`) ?? securityCase(),
     ...apiOverrides,
     ...(apiOverrides.purchase ? { purchase: async (...args) => { const response = await apiOverrides.purchase(...args); lastOrder = { ...response, quote_id: args[0], request_key: args[1] }; return lastOrder; } } : {}),
@@ -183,7 +183,7 @@ function uiHarness(apiOverrides = {}) {
     '@/features/live/shared': {
       LiveAccess: ({ children }) => auth.state.status === 'authenticated' ? React.createElement(React.Fragment, { key: auth.state.user.id }, children) : React.createElement('p', null, 'Войдите'),
       LiveState: ({ error, loading, retry }) => React.createElement('div', { role: error ? 'alert' : 'status' }, error ? 'Ошибка API' : loading ? 'Загружаем' : 'Нет данных', error && React.createElement('button', { onClick: retry }, 'Повторить')),
-      useLiveResource: key => ({ data: resources.get(`${auth.state.user?.id}:${key}`) ?? resources.get(key), error: null, loading: !resources.has(key) && !resources.has(`${auth.state.user?.id}:${key}`), reload: () => calls.push({ reload: key }) }),
+      useLiveResource: (key, load, interval) => { if (key) loaders.set(key, { load, interval }); return ({ data: resources.get(`${auth.state.user?.id}:${key}`) ?? resources.get(key), error: null, loading: !resources.has(key) && !resources.has(`${auth.state.user?.id}:${key}`), reload: () => calls.push({ reload: key }) }); },
     },
     'next/link': { __esModule: true, default: ({ children, ...props }) => React.createElement('a', props, children) },
   });
@@ -212,7 +212,7 @@ function uiHarness(apiOverrides = {}) {
     }
     throw Error('effects failed to settle');
   }
-  return { auth, resources, calls, mount, rerender: () => mount(), html: () => renderToStaticMarkup(tree), useWrite };
+  return { auth, resources, loaders, calls, mount, rerender: () => mount(), html: () => renderToStaticMarkup(tree), useWrite };
 }
 function nodes(tree, predicate) { const result = []; const visit = node => { if (Array.isArray(node)) return node.forEach(visit); if (!React.isValidElement(node)) return; if (predicate(node)) result.push(node); visit(node.props.children); }; visit(tree); return result; }
 function text(node) { return Array.isArray(node) ? node.map(text).join('') : React.isValidElement(node) ? text(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node); }
@@ -232,7 +232,7 @@ test('quote UI uses server snapshot, needs explicit consent and coalesces double
   checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender();
   const buy = button(tree, 'Создать заказ').props.onClick; buy(); buy(); await tick(); assert.equal(purchases.length, 1);
   assert.equal(purchases[0][0], U); assert.match(purchases[0][1], /^[a-f0-9-]{36}$/);
-  resolve(order()); await tick(); h.rerender(); assert.match(h.html(), /Заказ №12 сохранён сервером/); assert.doesNotMatch(h.html(), /Оплата успешна|Доставлено/);
+  resolve(order()); await tick(); h.rerender(); assert.match(h.html(), /Заказ №12 создан/); assert.doesNotMatch(h.html(), /Оплата успешна|Доставлено/);
 });
 test('unknown purchase outcome retains exact key, forbids replacing quote, and manual retry deduplicates', async () => {
   const storage = freshStorage(), keys = [];
@@ -276,14 +276,14 @@ test('account replacement unmounts an in-flight write and prevents stale complet
   h.auth.state = { status: 'authenticated', user: { id: 7 } }; tree = h.mount(() => React.createElement(React.Fragment, { key: 7 }, React.createElement(Probe))); assert.equal(signal.aborted, true);
   finish('stale account response'); await tick(); assert.equal(oldCalls, 0); assert.equal(captured.busy, false);
 });
-test('message UI merges release by ID, keeps held sender privacy, and uses stored wording', () => {
-  freshStorage(); const h = uiHarness(); h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, { next: null, previous: null, results: [held(), { ...held(), id: 2, sequence: 2, sender_id: 7, text: 'FOREIGN HELD PRIVATE' }, message(3, 3)] });
-  h.mount('LiveConversation', { id: U }); assert.match(h.html(), /Удержано/); assert.match(h.html(), /Сохранено/); assert.doesNotMatch(h.html(), /FOREIGN HELD PRIVATE|Доставлено|Прочитано/);
-  h.resources.set(`messages:${U}`, { next: null, previous: null, results: [{ ...message(), sequence: 10 }] }); h.rerender(); assert.equal((h.html().match(/Учебное сообщение/g) ?? []).length, 1); assert.doesNotMatch(h.html(), /Удержано/);
+test('message UI merges release by ID, keeps held sender privacy and displays delivery problems only', () => {
+  freshStorage(); const h = uiHarness(); h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, [held(), { ...held(), id: 2, sequence: 2, sender_id: 7, text: 'FOREIGN HELD PRIVATE' }, message(3, 3)]);
+  h.mount('LiveConversation', { id: U }); assert.match(h.html(), /Сообщение не доставлено/); assert.doesNotMatch(h.html(), /Сохранено/); assert.doesNotMatch(h.html(), /FOREIGN HELD PRIVATE|Доставлено|Прочитано/);
+  h.resources.set(`messages:${U}`, [{ ...message(), sequence: 10 }]); h.rerender(); assert.equal((h.html().match(/Учебное сообщение/g) ?? []).length, 1); assert.doesNotMatch(h.html(), /Сообщение не доставлено/);
 });
 test('message unknown outcome freezes text and retries same client_message_id without duplicate optimistic messages', async () => {
   freshStorage(); const calls = []; const h = uiHarness({ send: async (id, key, text) => { calls.push({ id, key, text }); if (calls.length === 1) throw new ApiError(0, null); return { ...message(), text }; } });
-  h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, { next: null, previous: null, results: [] });
+  h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, []);
   let tree = h.mount('LiveConversation', { id: U }); nodes(tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Точный текст' } }); tree = h.rerender(); nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.rerender();
   assert.equal(nodes(tree, node => node.type === 'textarea')[0].props.disabled, true); assert.doesNotMatch(h.html(), /<p>Точный текст<\/p>/);
   nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); h.rerender(); assert.equal(calls.length, 2); assert.equal(calls[0].key, calls[1].key); assert.equal(calls[0].text, calls[1].text); assert.equal((h.html().match(/<p>Точный текст<\/p>/g) ?? []).length, 1);
@@ -297,26 +297,39 @@ test('changing extras aborts pending quote and late response cannot lock or repl
   finish(quote()); await tick(); tree = h.rerender(); assert.equal(button(tree, 'Получить расчёт').props.disabled, false); assert.equal(checkbox(tree), undefined);
   button(tree, 'Получить расчёт').props.onClick(); await tick(); h.rerender(); assert.equal(calls.length, 2); assert.deepEqual(calls[1].ids, []);
 });
-test('cursor append merges released same-ID message by new sequence without duplicate bubbles', async () => {
+test('polling starts at the last cursor and replaces a released message without a duplicate', async () => {
   freshStorage(); const calls = [];
   const next = `/api/v1/conversations/${U}/messages/?cursor=next`;
-  const h = uiHarness({ messages: async (id, cursor) => { calls.push({ id, cursor }); return { next: null, previous: next, results: [{ ...message(), sequence: 8 }] }; } });
-  h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, { next, previous: null, results: [held(), message(3, 3)] });
-  let tree = h.mount('LiveConversation', { id: U }); button(tree, 'Загрузить следующие').props.onClick(); await tick(); tree = h.rerender();
-  assert.deepEqual(calls, [{ id: U, cursor: next }]); assert.equal(nodes(tree, node => node.type === 'li').length, 2); assert.doesNotMatch(h.html(), /Удержано/); assert.match(h.html(), /№8/);
+  let latest = [];
+  const h = uiHarness({ messages: async (id, cursor) => {
+    calls.push({ id, cursor });
+    return { next: cursor ? null : next, previous: null, results: cursor ? latest : [held(), message(3, 3)] };
+  } });
+  h.resources.set(`conversation:${U}`, conversation()); h.mount('LiveConversation', { id: U });
+  const reader = h.loaders.get(`messages:${U}`);
+  assert.equal(reader.interval, 4000);
+  const signal = new AbortController().signal;
+  h.resources.set(`messages:${U}`, await reader.load(signal)); h.rerender();
+  assert.match(h.html(), /Сообщение не доставлено/);
+  latest = [{ ...message(), sequence: 8 }];
+  h.resources.set(`messages:${U}`, await reader.load(signal));
+  const tree = h.rerender();
+  assert.deepEqual(calls, [{ id: U, cursor: undefined }, { id: U, cursor: next }, { id: U, cursor: next }]);
+  assert.equal(nodes(tree, node => node.type === 'li').length, 2);
+  assert.doesNotMatch(h.html(), /Сообщение не доставлено/);
 });
 test('uncertain order action remains manually retryable with its original revision after a server refresh', async () => {
   freshStorage(); const calls = [];
   const h = uiHarness({ orderAction: async (...args) => { calls.push(args); if (calls.length === 1) throw new ApiError(0, null); return { ...order(), status: 'cancelled', revision: 2, available_actions: [], closed_at: '2026-10-26T11:00:00Z' }; } });
   h.resources.set('order:12', order()); h.resources.set('order-events:12:1:', page([])); h.resources.set('order-events:12:2:', page([])); h.resources.set('order-conversation:12', conversation());
-  let tree = h.mount('LiveOrderDetail', { id: '12' }); button(tree, 'Отменить заказ').props.onClick(); tree = h.rerender(); button(tree, 'Подтвердить действие').props.onClick(); await tick(); tree = h.rerender();
-  h.resources.set('order:12', { ...order(), status: 'cancelled', revision: 2, available_actions: [], closed_at: '2026-10-26T11:00:00Z' }); button(tree, 'Обновить заказ').props.onClick(); tree = h.rerender(); button(tree, 'Повторить с прежним ключом').props.onClick(); await tick(); h.rerender();
+  let tree = h.mount('LiveOrderDetail', { id: '12' }); button(tree, 'Отменить заказ').props.onClick(); await tick(); tree = h.rerender();
+  h.resources.set('order:12', { ...order(), status: 'cancelled', revision: 2, available_actions: [], closed_at: '2026-10-26T11:00:00Z' }); tree = h.rerender(); button(tree, 'Повторить: ').props.onClick(); await tick(); h.rerender();
   assert.equal(calls.length, 2); assert.equal(calls[0][2], 1); assert.equal(calls[1][2], 1); assert.equal(calls[0][3], calls[1][3]); assert.match(h.html(), /Отменён заказчиком/);
 });
 test('held sender appeal GET reads exact case and POST preserves revision/reason with no second appeal after success', async () => {
   freshStorage(); const calls = [];
   const h = uiHarness({ appeal: async (...args) => { calls.push(args); return { ...securityCase(), appealed: true, revision: 3 }; } });
-  h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, { next: null, previous: null, results: [held()] }); h.resources.set('security-appeal:4', securityCase());
+  h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, [held()]); h.resources.set('security-appeal:4', securityCase());
   let tree = h.mount('LiveConversation', { id: U }); button(tree, 'Посмотреть случай').props.onClick(); tree = h.rerender(); const textarea = nodes(tree, node => node.type === 'textarea')[0]; textarea.props.onChange({ target: { value: 'Учебный пример, прошу проверить' } }); tree = h.rerender();
   nodes(tree, node => node.type === 'form' && text(node).includes('Причина обжалования'))[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.rerender();
   assert.equal(calls.length, 1); assert.equal(calls[0][0], 4); assert.equal(calls[0][1], 2); assert.equal(calls[0][3], 'Учебный пример, прошу проверить'); assert.match(h.html(), /Обжалование сохранено/); assert.equal(button(tree, 'Отправить обжалование'), undefined);

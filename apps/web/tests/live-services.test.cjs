@@ -121,7 +121,9 @@ test('Campus editor restores server status, moderation reason, values and select
     'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },
   });
   const html = renderToStaticMarkup(React.createElement(EditorForm, { ownerId: 12, initial: { ...own(), status: 'changes', reason: 'Improve scope' }, examples: [{ id: uuid, title: 'Server portfolio item' }], reload() {} }));
-  assert.ok(html.includes('Server service')); assert.ok(html.includes('Improve scope')); assert.ok(html.includes('версия 7'));
+  assert.ok(html.includes('Server service')); assert.ok(html.includes('Improve scope')); assert.ok(html.includes('Прежняя категория') || html.includes('прежняя категория'));
+  assert.match(html, /<select[^>]*>.*<option value="Математика">Математика<\/option>/);
+  assert.match(html, /aria-haspopup="dialog"/);
   assert.ok(html.includes('Server portfolio item')); assert.ok(html.includes('checked=""')); assert.ok(html.includes('Отправить на модерацию'));
   assert.ok(!html.includes('демо-модерацию')); assert.ok(!html.includes('Сохранён в этом браузере'));
 });

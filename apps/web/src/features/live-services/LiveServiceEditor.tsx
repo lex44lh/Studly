@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { subjects } from "@/lib/catalog/taxonomy";
+import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
 import BackButton from "@/components/BackButton";
 import { PageHeading } from "@/components/studly/PageHeading";
 import { accountClient, type PortfolioExample } from "@/lib/api/account";
@@ -39,7 +41,8 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
   const [uncertain, setUncertain] = useState(false);
   const [notice, setNotice] = useState("");
   const [validation, setValidation] = useState("");
-  const [preview, setPreview] = useState(false);
+  const preview = useRef<HTMLDialogElement>(null);
+  const legacySubject = form.category && !subjects.some(subject => subject === form.category);
   const saving = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const intention = useRef<{ signature: string; input: ServiceDraftInput; submit: boolean } | null>(null);
@@ -66,7 +69,7 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
         service ? await servicesClient.patch(service.id, input, controller.signal) : await servicesClient.create(input, controller.signal);
       if (controller.signal.aborted) return;
       intention.current = null; setUncertain(false); setService(saved); setForm(serviceForm(saved)); setDirty(false);
-      setNotice(submit ? "Сервер подтвердил подачу услуги на модерацию." : "Черновик сохранён на сервере.");
+      setNotice(submit ? "Услуга отправлена на модерацию." : "Черновик сохранён.");
       if (!service) router.replace(`/create-service?id=${saved.id}`);
     } catch (cause) {
       if (!controller.signal.aborted) {
@@ -86,12 +89,16 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
   const canSubmit = !!service && ["draft", "rejected", "changes"].includes(service.status);
   return <div className={styles.grid}><section className={styles.panel} aria-labelledby="live-composer-title">
     <h2 id="live-composer-title">{service ? "Данные услуги" : "Новый черновик"}</h2>
-    {service && <p className={styles.badge}>{serviceStatus[service.status]} · версия {service.revision}</p>}
+    {service && <p className={styles.badge}>{serviceStatus[service.status]}</p>}
     {service?.reason && <p className={styles.note}>Причина решения: {service.reason}</p>}
     {service?.status === "published" && <p className={styles.note}>После сохранения изменений опубликованная услуга повторно проходит модерацию.</p>}
     <fieldset className={styles.stack} disabled={busy || conflict || uncertain} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <label className={styles.field}>Название услуги<input className={styles.input} value={form.title} maxLength={200} onChange={event => patch({ title: event.target.value })} /></label>
-      <label className={styles.field}>Категория<input className={styles.input} value={form.category} maxLength={100} onChange={event => patch({ category: event.target.value })} /></label>
+      <label className={styles.field}>Предмет<select className={styles.select} value={form.category} onChange={event => patch({ category: event.target.value })}>
+        <option value="">Выберите предмет</option>
+        {legacySubject && <option value={form.category}>{form.category} · прежняя категория</option>}
+        {subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+      </select></label>
       <label className={styles.field}>Описание<textarea className={styles.textarea} value={form.description} maxLength={10000} onChange={event => patch({ description: event.target.value })} /></label>
       <label className={styles.field}>Что входит в услугу<textarea className={styles.textarea} value={form.included} placeholder="Каждый пункт с новой строки" onChange={event => patch({ included: event.target.value })} /></label>
       <div className={styles.two}><label className={styles.field}>Цена, ₽<input className={styles.input} inputMode="decimal" value={form.price} onChange={event => patch({ price: event.target.value })} /></label>
@@ -114,16 +121,23 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/profile?role=performer">Проверить мои серверные услуги</Link></>}
       {conflict && <p>Серверная версия изменилась. Сохраните нужный текст отдельно и загрузите актуальную версию перед повторным действием.</p>}</div>}
     {notice && <p className={styles.note} role="status">{notice}</p>}
-    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => setPreview(value => !value)} aria-expanded={preview} aria-controls="live-composer-preview">Предпросмотр</button>
+    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => preview.current?.showModal()} aria-haspopup="dialog" aria-controls="live-composer-preview">Предпросмотр</button>
       <button type="button" className={styles.primary} disabled={busy || conflict || uncertain} onClick={() => void mutate(false)}>{busy ? "Сохраняем…" : "Сохранить черновик"}</button>
-      <button type="button" className={styles.secondary} disabled={busy || uncertain} onClick={reload}>Загрузить серверную версию</button></div>
-    <p className={styles.small}>{dirty ? "Есть несохранённые изменения. Сохраните черновик перед выходом." : "После сохранения черновик можно восстановить по ссылке на эту услугу."}</p>
-    {service && <Link href={`/create-service?id=${service.id}`}>Ссылка на черновик №{service.id}</Link>}
+      {conflict && <button type="button" className={styles.secondary} disabled={busy || uncertain} onClick={reload}>Загрузить актуальный черновик</button>}</div>
+    {dirty && <p className={styles.small}>Есть несохранённые изменения.</p>}
   </section><aside className={styles.stack}><section className={styles.panel}><h2>Отправка на проверку</h2>
-    <p className={styles.muted}>Отправляется сохранённая серверная версия. Требуются заполненная услуга, собственное портфолио и действующее одобрение профиля исполнителя.</p>
+    <p className={styles.muted}>Заполните услугу и выберите пример из портфолио. Для отправки нужен одобренный профиль исполнителя.</p>
     <button type="button" className={styles.primary} disabled={busy || conflict || uncertain || dirty || !canSubmit} onClick={() => void mutate(true)}>Отправить на модерацию</button>
-    <p className={styles.note}>Услуга появляется в каталоге после серверного одобрения. Профиль и услуга проходят отдельные проверки.</p>
-  </section>{preview && <section className={styles.panel} id="live-composer-preview"><p className={styles.eyebrow}>Предпросмотр</p><h2>{form.title || "Название услуги"}</h2><p className={styles.muted}>{form.category}</p><p className={styles.result}>{form.description}</p><ul>{form.included.split("\n").filter(Boolean).map((line, index) => <li key={index}>{line}</li>)}</ul><p>{form.price} ₽ · {form.days} дн.</p><p className={styles.small}>Это предпросмотр формы; публикацию подтверждает сервер.</p></section>}</aside></div>;
+  </section></aside>
+    <dialog ref={preview} id="live-composer-preview" className={styles.previewDialog} aria-labelledby="live-preview-title">
+      <div className={styles.previewHeading}><h2 id="live-preview-title">Предпросмотр услуги</h2><button className="page-button-secondary" type="button" onClick={() => preview.current?.close()}>Закрыть</button></div>
+      <CampusServiceCover category={form.category} className={styles.previewCover} />
+      <h3>{form.title || "Название услуги"}</h3>
+      <p className={styles.result}>{form.description}</p>
+      {form.included.trim() && <ul>{form.included.split("\n").filter(line => line.trim()).map((line, index) => <li key={index}>{line}</li>)}</ul>}
+      <p>{form.price || "—"} ₽ · {form.days || "—"} дн.</p>
+    </dialog>
+  </div>;
 }
 
 function EditorSource({ id }: { id: string | null }) {

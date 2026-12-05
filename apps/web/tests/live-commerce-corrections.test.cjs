@@ -38,7 +38,7 @@ function harness(actor = 701) {
   const auth = { state: { status: 'authenticated', user: { id: actor } } }, resources = new Map(), frames = new Map(), calls = [];
   const server = { orders: [], currentOrder: null, purchaseReceipts: new Map(), actionReceipts: new Map(), messageReceipts: new Map(), messages: [message()], failPurchase: false, purchaseConflict: false, failAction: false, failMessage: false, quoteError: 0, getOrderError: 0, messagePages: false, quoteValue: quote() };
   let frame, effects, dirty, visited, currentName, props, tree;
-  const hooks = { ...React,
+  const hooks = { ...React, useLayoutEffect() {},
     useState(initial) { const owner = frame, index = owner.cursor++; if (!(index in owner.values)) owner.values[index] = typeof initial === 'function' ? initial() : initial; return [owner.values[index], value => { const next = typeof value === 'function' ? value(owner.values[index]) : value; if (!Object.is(next, owner.values[index])) { owner.values[index] = next; dirty = true; } }]; },
     useRef(initial) { const index = frame.cursor++; return frame.values[index] ??= { current: initial }; },
     useCallback(fn) { return fn; },
@@ -118,7 +118,7 @@ test('L1 exact regression: server creates extra order, loses response, reload re
   assert.match(h.html(), /Результат запроса неизвестен/); const original = JSON.parse(sessionStorage.getItem(keyFor())); assert.equal(original.attempted, true); assert.equal(h.server.orders.length, 1);
   const reload = harness(); reload.server.orders = clone(h.server.orders); reload.server.currentOrder = clone(h.server.currentOrder); let restored;
   reload.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [], onRestoreExtras: ids => { restored = ids; } }); await tick(); reload.mount();
-  assert.deepEqual(restored, [E]); assert.match(reload.html(), /Заказ №852 сохранён сервером/); assert.equal(reload.calls.filter(call => call.path === '/api/v2/orders/' && call.method === 'POST').length, 0); assert.equal(h.calls.filter(call => call.path === '/api/v2/orders/' && call.method === 'POST').length, 1); assert.equal(sessionStorage.getItem(keyFor()), null);
+  assert.deepEqual(restored, [E]); assert.match(reload.html(), /Заказ №852 создан/); assert.equal(reload.calls.filter(call => call.path === '/api/v2/orders/' && call.method === 'POST').length, 0); assert.equal(h.calls.filter(call => call.path === '/api/v2/orders/' && call.method === 'POST').length, 1); assert.equal(sessionStorage.getItem(keyFor()), null);
 });
 test('L1: absent result retains original quote/extras/key through manual retry, including changed service revision', async () => {
   global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const h = harness();
@@ -154,19 +154,19 @@ test('L1: 409 after an unknown purchase plus an empty order list cannot release 
 });
 test('C1: immutable accept receipt replay is followed by GET and displays the later cancellation, not awaiting_payment', async () => {
   global.sessionStorage = storage(); const h = harness(702); const initial = { ...order(), available_actions: ['accept', 'decline'] }; h.server.currentOrder = clone(initial); h.server.failAction = true; h.resources.set('order:852', initial);
-  let tree = h.mount('LiveOrderDetail', { id: '852' }); button(tree, 'Принять заказ').props.onClick(); tree = h.mount(); button(tree, 'Подтвердить действие').props.onClick(); await tick(); tree = h.mount(); assert.match(h.html(), /Результат запроса неизвестен/);
-  h.server.currentOrder = { ...order(), status: 'cancelled', revision: 3, accepted_at: at, closed_at: at, available_actions: [] }; button(tree, 'Повторить с прежним ключом').props.onClick(); await tick(); h.mount();
+  let tree = h.mount('LiveOrderDetail', { id: '852' }); button(tree, 'Принять заказ').props.onClick(); await tick(); tree = h.mount(); assert.match(h.html(), /Результат запроса неизвестен/);
+  h.server.currentOrder = { ...order(), status: 'cancelled', revision: 3, accepted_at: at, closed_at: at, available_actions: [] }; button(tree, 'Повторить: ').props.onClick(); await tick(); h.mount();
   assert.equal([...h.server.actionReceipts.values()][0].status, 'awaiting_payment'); assert.match(h.html(), /Отменён заказчиком/); assert.doesNotMatch(h.html(), /Ожидает оплаты/); const writes = h.calls.filter(call => call.path.endsWith('/accept/')); assert.equal(writes.length, 2); assert.equal(writes[0].body.request_key, writes[1].body.request_key); assert.equal(h.calls.at(-1).path, '/api/v2/orders/852/');
 });
 test('C1: failed reconciliation never promotes old receipt into a current order and retains same-key retry', async () => {
   global.sessionStorage = storage(); const h = harness(702); const initial = { ...order(), available_actions: ['accept'] }; h.server.currentOrder = clone(initial); h.server.getOrderError = 502; h.resources.set('order:852', initial);
-  let tree = h.mount('LiveOrderDetail', { id: '852' }); button(tree, 'Принять заказ').props.onClick(); tree = h.mount(); button(tree, 'Подтвердить действие').props.onClick(); await tick(); tree = h.mount(); assert.doesNotMatch(h.html(), /Ожидает оплаты/); assert.match(h.html(), /Результат запроса неизвестен/); assert.equal(button(tree, 'Принять заказ').props.disabled, true);
-  h.server.getOrderError = 0; button(tree, 'Повторить с прежним ключом').props.onClick(); await tick(); h.mount(); const writes = h.calls.filter(call => call.path.endsWith('/accept/')); assert.equal(writes[0].body.request_key, writes[1].body.request_key); assert.match(h.html(), /Ожидает оплаты/);
+  let tree = h.mount('LiveOrderDetail', { id: '852' }); button(tree, 'Принять заказ').props.onClick(); await tick(); tree = h.mount(); assert.doesNotMatch(h.html(), /Ожидает оплаты/); assert.match(h.html(), /Результат запроса неизвестен/); assert.equal(button(tree, 'Принять заказ').props.disabled, true);
+  h.server.getOrderError = 0; button(tree, 'Повторить: ').props.onClick(); await tick(); h.mount(); const writes = h.calls.filter(call => call.path.endsWith('/accept/')); assert.equal(writes[0].body.request_key, writes[1].body.request_key); assert.match(h.html(), /Ожидает оплаты/);
 });
 test('C1: message retry reads every cursor page; immutable held receipt cannot regress released same-ID sequence', async () => {
-  global.sessionStorage = storage(); const h = harness(); h.server.failMessage = true; h.resources.set(`conversation:${C}`, conversation()); h.resources.set(`messages:${C}`, { next: null, previous: null, results: [message()] });
+  global.sessionStorage = storage(); const h = harness(); h.server.failMessage = true; h.resources.set(`conversation:${C}`, conversation()); h.resources.set(`messages:${C}`, [message()]);
   let tree = h.mount('LiveConversation', { id: C }); nodes(tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Synthetic held then released' } }); tree = h.mount(); nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.mount();
   const held = clone(h.server.messages[1]); assert.equal(held.status, 'held'); h.server.messages[1] = { ...held, status: 'stored', sequence: 8, warning: null, security_case_id: null }; h.server.messagePages = true;
-  nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.mount(); assert.equal([...h.server.messageReceipts.values()][0].status, 'held'); assert.equal(nodes(tree, node => node.type === 'li' && text(node).includes('Synthetic held then released')).length, 1); assert.match(h.html(), /№8/); assert.doesNotMatch(h.html(), /Synthetic held warning|Посмотреть случай и обжаловать/);
+  nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.mount(); assert.equal([...h.server.messageReceipts.values()][0].status, 'held'); assert.equal(nodes(tree, node => node.type === 'li' && text(node).includes('Synthetic held then released')).length, 1); assert.doesNotMatch(h.html(), /№8/); assert.doesNotMatch(h.html(), /Synthetic held warning|Посмотреть случай и обжаловать/);
   const posts = h.calls.filter(call => call.path.endsWith('/messages/') && call.method === 'POST'); assert.equal(posts[0].body.client_message_id, posts[1].body.client_message_id); assert.ok(h.calls.some(call => call.path.endsWith('/messages/') && call.query === '?cursor=next'));
 });

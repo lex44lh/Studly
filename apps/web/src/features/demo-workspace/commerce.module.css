@@ -88,3 +88,9 @@
 .incoming h3{font-size:17px;font-weight:650;line-height:1.35;margin:0 0 12px}
 @media(max-width:700px){.grid{grid-template-columns:1fr;gap:16px}.panel{padding:20px 17px}.intro{margin-bottom:22px}.intro h1{font-size:30px}.intro p{font-size:13px}.two{grid-template-columns:1fr;gap:14px}.card{padding:17px}.card h2{font-size:17px}.row{gap:10px;flex-wrap:wrap}.money>div{font-size:13px;gap:10px}.money .total dd{font-size:24px}.actions>*{flex:1 1 180px}.chat{height:clamp(320px,calc(var(--studly-viewport-height,100svh) - 310px - var(--safe-top,0px) - var(--safe-bottom,0px)),760px)}.chatHead{padding:16px}.chatHead h1{font-size:18px}.messages{padding:16px}.composer{padding:12px}.bubble{font-size:13px;max-width:90%}}
 @media(prefers-reduced-motion:reduce){.page *,.checkout *{scroll-behavior:auto!important;transition:none!important}}
+
+.previewDialog{width:min(640px,calc(100% - 24px));max-height:calc(100dvh - 28px);margin:auto;padding:20px;overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--surface);color:var(--text);box-shadow:var(--shadow)}
+.previewDialog::backdrop{background:rgb(10 17 34 / .56)}
+.previewHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.previewHeading h2{margin:0;font-size:19px}
+.previewCover{margin-bottom:18px}

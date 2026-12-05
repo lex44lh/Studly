@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFavorites } from "@/context/FavoritesContext";
+import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
 import { Icon } from "@/components/studly/Icon";
 import "./service-detail.css";
 
@@ -67,14 +68,14 @@ export function ServiceDetail(props: DetailProps) {
     <DetailNavigation example={Boolean(example)} />
     <div className="sd-layout">
       <div className="sd-main">
+        <CampusServiceCover category={service.category} className="sd-cover" />
         <header className="sd-hero sd-panel">
           <div className="sd-hero-top"><span className="sd-tag">{service.category || "Услуга"}</span>
             {listing && <DetailFavorite serviceId={listing.service.id} />}
           </div>
-          <p className="sd-kicker">{example ? "ДЕМОНСТРАЦИОННЫЙ ПРИМЕР" : "СВОИ ЛЮДИ. НУЖНЫЕ НАВЫКИ."}</p>
+          {example && <p className="sd-kicker">ДЕМОНСТРАЦИОННЫЙ ПРИМЕР</p>}
           <h1 id="service-title" tabIndex={-1}>{service.title}</h1>
           <div className="sd-facts"><div><span>{example ? "Пример цены" : "Стоимость услуги"}</span><strong>{service.price}</strong></div><div><span><Icon name="clock" />{example ? "Продолжительность" : "Срок выполнения"}</span><strong>{service.duration}</strong></div></div>
-          <div className="sd-ribbon" aria-hidden="true"><span /><span /><span /></div>
         </header>
 
         <section className="sd-panel sd-performer" aria-labelledby="performer-title">
@@ -109,11 +110,11 @@ export function ServiceDetail(props: DetailProps) {
         </section>}
         {listing && <>
           <section id="service-order" tabIndex={-1} className="sd-panel sd-order" aria-labelledby="order-title">
-            <p className="sd-kicker">{listing.isDemoMode ? "ВАШ ДЕМО-ПРИМЕР" : "ПРОЗРАЧНАЯ СТОИМОСТЬ"}</p>
+
             <h2 id="order-title">{listing.isDemoMode ? "Оформление заказа" : "Расчёт стоимости"}</h2>
-            <p className="sd-muted">{listing.isDemoMode ? "Выберите нужные дополнения — сумма и срок обновятся." : "Стоимость и комиссия из расчёта STUDLY."}</p>
+
             <div className="sd-order-action">{listing.order}</div>
-            <p className="sd-order-note">{listing.isDemoMode ? "Только локальный пример. Деньги не списываются." : "Оплата не выполняется. Итог определяется сервером."}</p>
+            {listing.isDemoMode && <p className="sd-order-note">Только локальный пример. Деньги не списываются.</p>}
           </section>
           {listing.service.isDemo && <p className="sd-demo-note" role="note"><span>ДЕМО</span>{listing.isDemoMode ? "Демонстрационная услуга. Данные вымышлены." : "Демонстрационная услуга из API. Это не реальное предложение."}</p>}
           <Link href="/search" className="sd-explore">Посмотреть другие услуги <Icon name="arrow" /></Link>

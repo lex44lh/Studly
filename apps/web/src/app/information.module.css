@@ -276,3 +276,11 @@
     transition: none;
   }
 }
+
+.faq{padding:14px 0;border-bottom:1px solid var(--line)}
+.faq summary{font-weight:650;cursor:pointer}
+.faq p{margin:8px 0 0}
+.helpBubble{width:fit-content;padding:12px 16px;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink)}
+.helpBubble a{text-decoration:underline}
+.helpTopics{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.helpTopics button[aria-pressed=true]{border-color:var(--accent-ink);color:var(--accent-ink)}

@@ -24,16 +24,25 @@ export async function findPurchaseOrder(viewer: number, serviceId: string, inten
   return null;
 }
 
-// Receipts are immutable acknowledgements, not current message snapshots. A
-// released message can be beyond the first cursor page with the same ID.
-export async function currentMessages(id: string, viewer: number, receipt: Message, signal: AbortSignal): Promise<Message[]> {
-  const seen = new Set<string>(); let next: string | undefined; let rows: Message[] = [];
-  do {
-    const cursor = next ?? "first"; if (seen.has(cursor)) throw new ApiError(502, null); seen.add(cursor);
-    const page = await commerceClient.messages(id, next, signal);
+// Keep the anchor of the last page. Re-reading it picks up appended and newly released messages.
+export async function visibleMessages(id: string, viewer: number, anchor: string | undefined, signal: AbortSignal) {
+  const seen = new Set<string>();
+  let cursor = anchor;
+  let rows: Message[] = [];
+  for (;;) {
+    const key = cursor ?? "first";
+    if (seen.has(key)) throw new ApiError(502, null);
+    seen.add(key);
+    const page = await commerceClient.messages(id, cursor, signal);
     rows = mergeMessages(rows, page.results, id, viewer);
-    next = page.next ?? undefined;
-  } while (next);
+    if (!page.next) return { rows, anchor: cursor };
+    cursor = page.next;
+  }
+}
+
+// Receipts are immutable acknowledgements, not current message snapshots.
+export async function currentMessages(id: string, viewer: number, receipt: Message, signal: AbortSignal): Promise<Message[]> {
+  const { rows } = await visibleMessages(id, viewer, undefined, signal);
   if (!rows.some(value => value.id === receipt.id && value.client_message_id === receipt.client_message_id && value.sender_id === viewer)) throw new ApiError(502, null);
   return rows;
 }

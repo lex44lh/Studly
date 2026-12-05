@@ -12,6 +12,8 @@
 
 ## Сеансы
 
+- [Мобильный Live: форма, чат, заказ и помощь — 05.12.2026](frontend/api-integration/2026-12-05_03-11_live-mobile-corrections.md)
+
 - [Управление STUDLY и проверка перед запуском — 25.11.2026](frontend/api-integration/2026-11-25_22-03_studly-operations-guide.md)
 
 - [Исправления безопасности и выкладка Frontend — 25.11.2026](frontend/api-integration/2026-11-25_21-42_frontend-security-release.md)

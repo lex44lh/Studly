@@ -18,10 +18,11 @@ const paths: Record<string, ReactNode> = {
   video: <><rect x="3" y="5" width="18" height="14" rx="3" /><path d="m10 9 5 3-5 3Z" /></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  paperclip: <path d="m8 13 6-6a2.1 2.1 0 0 1 3 3l-8 8a3.5 3.5 0 0 1-5-5l9-9a5 5 0 0 1 7 7l-8 8" />,
   bell: <><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4Z" /><path d="M10 21h4" /></>,
 };
 
-export type IconName = "search" | "heart" | "home" | "chat" | "user" | "filter" | "close" | "arrow" | "clock" | "sun" | "moon" | "book" | "pen" | "code" | "video" | "grid" | "menu" | "bell";
+export type IconName = "search" | "heart" | "home" | "chat" | "user" | "filter" | "close" | "arrow" | "clock" | "sun" | "moon" | "book" | "pen" | "code" | "video" | "grid" | "menu" | "bell" | "paperclip";
 export function Icon({ name, className = "", size }: { name: IconName; className?: string; size?: number }) {
   return <svg className={`icon ${className}`} viewBox="0 0 24 24" width={size ?? 20} height={size ?? 20} aria-hidden="true" focusable="false">{paths[name]}</svg>;
 }
