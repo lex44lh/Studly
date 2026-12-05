@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFavorites } from "@/context/FavoritesContext";
+import { ExampleFavoriteButton } from "./ExampleFavoriteButton";
 import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
 import { Icon } from "@/components/studly/Icon";
 import "./service-detail.css";
@@ -23,6 +24,7 @@ type Detail = {
 };
 
 type ExampleDetail = Pick<Detail, "title" | "description" | "price" | "duration" | "seller" | "category"> & {
+  id: string;
   result: string;
 };
 
@@ -71,7 +73,7 @@ export function ServiceDetail(props: DetailProps) {
         <CampusServiceCover category={service.category} className="sd-cover" />
         <header className="sd-hero sd-panel">
           <div className="sd-hero-top"><span className="sd-tag">{service.category || "Услуга"}</span>
-            {listing && <DetailFavorite serviceId={listing.service.id} />}
+            {example ? <ExampleFavoriteButton id={example.id} title={example.title} detail /> : listing && <DetailFavorite serviceId={listing.service.id} />}
           </div>
           {example && <p className="sd-kicker">ДЕМОНСТРАЦИОННЫЙ ПРИМЕР</p>}
           <h1 id="service-title" tabIndex={-1}>{service.title}</h1>
@@ -79,14 +81,14 @@ export function ServiceDetail(props: DetailProps) {
         </header>
 
         <section className="sd-panel sd-performer" aria-labelledby="performer-title">
-          <div className="sd-section-label"><span className="sd-step">01</span><h2 id="performer-title">Исполнитель</h2></div>
+          <div className="sd-section-label"><h2 id="performer-title">Исполнитель</h2></div>
           {listing ? <Link href={`/profile/${listing.service.profileId}`} className="sd-profile"><span className="sd-avatar" aria-hidden="true">{initials || <Icon name="user" />}</span><span><strong>{service.seller || "Профиль исполнителя"}</strong>{listing.service.rating && <small>★ {listing.service.rating} · Демо</small>}<span className="sd-profile-link">Открыть профиль <Icon name="arrow" /></span></span></Link>
             : <div className="sd-profile"><span className="sd-avatar" aria-hidden="true">{initials}</span><span><strong>{service.seller}</strong><small>Тестовый профиль</small></span></div>}
           {listing && <div className="sd-chat">{listing.chat}</div>}
         </section>
 
         <section className="sd-panel sd-description" aria-labelledby="description-title">
-          <div className="sd-section-label"><span className="sd-step">02</span><h2 id="description-title">Об услуге</h2></div>
+          <div className="sd-section-label"><h2 id="description-title">Об услуге</h2></div>
           <p className="sd-prose">{service.description || "Исполнитель пока не добавил описание."}</p>
           {example ? <><h3>Что получит заказчик</h3><p className="sd-prose">{example.result}</p></>
             : listing && <><h3>Что входит в услугу</h3>
@@ -95,7 +97,7 @@ export function ServiceDetail(props: DetailProps) {
 
         {listing && <>
           <section className="sd-panel sd-extras" aria-labelledby="extras-title">
-            <div className="sd-section-label"><span className="sd-step">03</span><h2 id="extras-title">Дополнительные услуги</h2></div>
+            <div className="sd-section-label"><h2 id="extras-title">Дополнительные услуги</h2></div>
             {listing.extras || <p className="sd-muted">Дополнительные услуги пока недоступны.</p>}
           </section>
 

@@ -1,0 +1,9 @@
+.section{display:grid;gap:14px;justify-items:start}
+.section h2{margin:0}
+.empty{display:grid;gap:12px;justify-items:start}
+.empty p{margin:0;color:var(--muted)}
+.services{width:100%;margin:0;padding:0;list-style:none}
+.services li{padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.services p{margin:4px 0}
+.serviceTitle{display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap;font-weight:650}
+.status{color:var(--muted);font-size:13px;font-weight:500}

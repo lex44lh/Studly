@@ -120,14 +120,11 @@ export function LiveProfileEditor({ snapshot, writer, onDirtyChange, revisions, 
 }
 
 function ModerationPanel({ moderation, writer, revisions }: { moderation: PerformerModeration; writer: AccountWriter; revisions?: OwnRevisionChain }) {
-  const canSubmit = moderation.ready_to_submit && ["draft", "rejected", "changes"].includes(moderation.status);
-  return <section className={styles.panel}><p className={styles.eyebrow}>Профиль исполнителя</p><h2>Проверка профиля</h2><span className={styles.status}>{moderationLabels[moderation.status]}</span>
+  const showSubmit = ["draft", "rejected", "changes"].includes(moderation.status);
+  return <section className={styles.panel}><h2>Проверка профиля</h2><span className={styles.status}>{moderationLabels[moderation.status]}</span>
     {moderation.reason && <p className={styles.reason}><strong>Комментарий модератора</strong>{moderation.reason}</p>}
-    {moderation.submitted_at && <p className={styles.hint}>Подан: {new Date(moderation.submitted_at).toLocaleString("ru-RU")}</p>}
-    {moderation.missing_fields.length > 0 && <ul className={styles.checklist}>{moderation.missing_fields.map(field => <li key={field}>{missingLabels[field] ?? field}</li>)}</ul>}
-    {moderation.status === "pending" && <p className={styles.hint}>Решение ещё не принято. Изменения профиля и портфолио будут включены в новую редакцию проверки.</p>}
-    {moderation.approved && <p className={styles.hint}>Одобрение подтверждено сервером. Каждая услуга проходит отдельную модерацию.</p>}
-    <button className={styles.primary} type="button" disabled={!canSubmit || writer.blocked} onClick={() => { const intent = version(revisions?.resolve(moderation.revision) ?? moderation.revision); void writer.execute(async signal => { const result = await accountClient.submit(intent, signal); if (revisions) await confirmOwnRevision(revisions, moderation.user_id, intent.revision, intent.revision + 1, signal); return result; }); }}>Отправить профиль на модерацию</button>
+    {showSubmit && moderation.missing_fields.length > 0 && <ul className={styles.checklist}>{moderation.missing_fields.map(field => <li key={field}>{missingLabels[field] ?? field}</li>)}</ul>}
+    {showSubmit && <button className={styles.primary} type="button" disabled={!moderation.ready_to_submit || writer.blocked} onClick={() => { const intent = version(revisions?.resolve(moderation.revision) ?? moderation.revision); void writer.execute(async signal => { const result = await accountClient.submit(intent, signal); if (revisions) await confirmOwnRevision(revisions, moderation.user_id, intent.revision, intent.revision + 1, signal); return result; }); }}>Отправить профиль на модерацию</button>}
   </section>;
 }
 
@@ -250,13 +247,14 @@ function CabinetPanel({ role, snapshot, refreshKey }: { role: RegistrationRole; 
     if (value.account_id !== snapshot.account.id) throw new ApiError(502, null);
     return value;
   });
-  return <section className={styles.panel}><p className={styles.eyebrow}>{role === "customer" ? "Кабинет заказчика" : "Кабинет исполнителя"}</p><h2>{role === "customer" ? "Помощь рядом" : "Твои знания — чья-то поддержка"}</h2><LiveState loading={cabinet.loading} error={cabinet.error} retry={cabinet.reload} />
-    {cabinet.data && <><div className={styles.stats}><div><strong>{cabinet.data.orders.count}</strong><span>Заказов в истории</span></div><div><strong>{cabinet.data.statistics.rating ?? "—"}</strong><span>Средняя оценка</span></div><div><strong>{cabinet.data.statistics.completed_orders ?? "—"}</strong><span>Завершено заказов</span></div></div><p className={styles.hint}>Рейтинг, отзывы и завершение оплаченных заказов пока недоступны в API.</p>{cabinet.data.services && <div className={styles.checklist}>{Object.entries(cabinet.data.services).map(([status, count]) => <p key={status}>{({ draft: "Черновики", pending: "На модерации", published: "Опубликованы", rejected: "Отклонены", changes: "Требуют изменений" } as Record<string, string>)[status] ?? status}: {count}</p>)}</div>}</>}
-    {role === "performer" && <div>
-      <h3>Заработок и выплаты</h3>
-      <p className={styles.hint}>Данные о заработке и выплатах пока недоступны.</p>
+  const statistics = cabinet.data?.statistics;
+  return <section className={styles.panel}><h2>{role === "customer" ? "Кабинет заказчика" : "Кабинет исполнителя"}</h2><LiveState loading={cabinet.loading} error={cabinet.error} retry={cabinet.reload} />
+    {cabinet.data && <div className={styles.stats}>
+      <div><strong>{cabinet.data.orders.count}</strong><span>Заказов в истории</span></div>
+      {statistics?.rating != null && <div><strong>{statistics.rating}</strong><span>Средняя оценка</span></div>}
+      {statistics?.completed_orders != null && <div><strong>{statistics.completed_orders}</strong><span>Завершено заказов</span></div>}
     </div>}
-    <nav className={styles.compactLinks} aria-label="Разделы кабинета"><Link href={`/orders?role=${role}`}><Icon name="book" />Заказы <Icon name="arrow" /></Link><Link href="/chats"><Icon name="chat" />Переписки <Icon name="arrow" /></Link>{role === "customer" && <><Link href="/search"><Icon name="search" />Каталог <Icon name="arrow" /></Link><Link href="/favorites">Избранное <Icon name="arrow" /></Link></>}{role === "performer" && snapshot.account.capabilities.create_service && <Link href="/create-service">Создать черновик услуги <Icon name="arrow" /></Link>}</nav>
+    <nav className={styles.compactLinks} aria-label="Разделы кабинета"><Link href={`/orders?role=${role}`}><Icon name="book" />Заказы <Icon name="arrow" /></Link><Link href="/chats"><Icon name="chat" />Переписки <Icon name="arrow" /></Link>{role === "customer" && <><Link href="/search"><Icon name="search" />Каталог <Icon name="arrow" /></Link><Link href="/favorites">Избранное</Link></>}</nav>
   </section>;
 }
 

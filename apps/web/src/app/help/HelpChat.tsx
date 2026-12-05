@@ -2,19 +2,20 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { helpTopics } from "../guide/topics";
+import { supportTopics } from "./topics";
 import styles from "../information.module.css";
 
 export function HelpChat({ email }: { email?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const [operator, setOperator] = useState(false);
   return <section className={`page-panel ${styles.document}`} aria-label="Помощник STUDLY">
-    <p className={styles.helpBubble}>Привет! Выберите вопрос, с которым нужна помощь.</p>
+    <p className={styles.helpBubble}>Что не работает? Выберите проблему, чтобы найти решение.</p>
     <div className={styles.helpTopics}>
-      {helpTopics.map(({ question }, index) => <button key={question} type="button" className="page-button-secondary" aria-pressed={selected === index} onClick={() => { setSelected(index); setOperator(false); }}>{question}</button>)}
+      {supportTopics.map(({ question }, index) => <button key={question} type="button" className="page-button-secondary" aria-pressed={selected === index} onClick={() => { setSelected(index); setOperator(false); }}>{question}</button>)}
     </div>
-    {selected !== null && <p className={styles.helpBubble} role="status">{helpTopics[selected].answer}</p>}
+    {selected !== null && <p className={styles.helpBubble} role="status">{supportTopics[selected].answer}</p>}
     <div className="page-actions">
+      <Link className="page-button-secondary" href="/guide#faq">Как пользоваться STUDLY</Link>
       <button className="page-button" type="button" aria-expanded={operator} aria-controls="help-operator" onClick={() => setOperator(value => !value)}>Связаться с поддержкой</button>
     </div>
     <div id="help-operator" hidden={!operator}>

@@ -18,6 +18,7 @@ export default async function ServiceExamplePage({ params }: { params: Promise<{
   if (!example) notFound();
 
   return <ServiceDetail example={{
+    id: example.id,
     title: example.title,
     category: `${example.subject} · ${example.format}`,
     seller: example.performer,

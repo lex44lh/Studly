@@ -35,13 +35,18 @@ export function ServiceExamples({ initialSubject = "" }: { initialSubject?: stri
           setFormat("");
         }}>Сбросить фильтры примеров</button>}
       </div>
-      {examples.length ? <div className={`page-grid ${styles.grid}`}>
-        {examples.map(example => (
-          <CampusServiceCard key={example.id} exampleHref={`/examples/${example.id}`} title={example.title}
-            category={example.subject} helpType={example.format} seller={example.performer}
-            price={`${examplePrice.format(example.price)} ₽`} duration={`${example.minutes} мин.`} />
-        ))}
-      </div> : <p className="page-muted" role="status">Примеров с такими фильтрами нет.</p>}
+      {examples.length ? <ServiceExampleCards examples={examples} /> : <p className="page-muted" role="status">Примеров с такими фильтрами нет.</p>}
     </>
   );
+}
+
+
+export function ServiceExampleCards({ examples }: { examples: typeof serviceExamples }) {
+  return <div className={`page-grid ${styles.grid}`}>
+    {examples.map(example => (
+      <CampusServiceCard key={example.id} exampleId={example.id} title={example.title}
+        category={example.subject} helpType={example.format} seller={example.performer}
+        price={`${examplePrice.format(example.price)} ₽`} duration={`${example.minutes} мин.`} />
+    ))}
+  </div>;
 }

@@ -317,28 +317,36 @@ test('moderation UI reads missing fields/reason and cannot resubmit a pending or
   const components = loader(name => name === '@/features/live/shared' ? {} : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
   const writer = { blocked: false };
   const pending = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ status: 'pending', reason: 'Server reason' }), writer }));
-  assert.match(pending, /Server reason/); assert.match(pending, /disabled=""/);
+  assert.match(pending, /Server reason/); assert.doesNotMatch(pending, /Отправить профиль на модерацию/);
+  const approved = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ status: 'approved', approved: true }), writer }));
+  assert.match(approved, /Одобрен/); assert.doesNotMatch(approved, /Подан:|подтверждено сервером|Отправить профиль на модерацию/);
   const unready = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ ready_to_submit: false, missing_fields: ['portfolio'] }), writer }));
   assert.match(unready, /Хотя бы один пример работы/); assert.match(unready, /disabled=""/);
 });
-test('cabinet renders server counts and unavailable ratings without invented zero ratings', () => {
-  const components = loader(name => name === '@/features/live/shared' ? { LiveState: () => null, useLiveResource: () => ({ data: cabinet('performer'), loading: false, reload() {} }) } : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
-  const html = renderToStaticMarkup(React.createElement(components.CabinetPanel, { role: 'performer', snapshot: { account: account(), moderation: moderation() }, refreshKey: 'fixture' }));
-  assert.match(html, /<strong>—<\/strong><span>Средняя оценка/); assert.match(html, /Черновики: 1/);
-  assert.match(html, /href="\/orders\?role=performer"/); assert.match(html, /Создать черновик услуги/);
+test('cabinet shows server counts and only available metrics', () => {
+  let data = cabinet('performer');
+  const components = loader(name => name === '@/features/live/shared' ? { LiveState: () => null, useLiveResource: () => ({ data, loading: false, reload() {} }) } : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
+  const render = () => renderToStaticMarkup(React.createElement(components.CabinetPanel, { role: 'performer', snapshot: { account: account(), moderation: moderation() }, refreshKey: 'fixture' }));
+  const withoutStatistics = render();
+  assert.match(withoutStatistics, /<strong>2<\/strong><span>Заказов в истории/);
+  assert.match(withoutStatistics, /href="\/orders\?role=performer"/);
+  assert.doesNotMatch(withoutStatistics, /Средняя оценка|Завершено заказов|Черновики|Заработок и выплаты|Вывести/);
+  data = { ...data, statistics: { ...data.statistics, rating: 4.8, completed_orders: 0 } };
+  const withStatistics = render();
+  assert.match(withStatistics, /<strong>4\.8<\/strong><span>Средняя оценка/);
+  assert.match(withStatistics, /<strong>0<\/strong><span>Завершено заказов/);
 });
-test('only the performer cabinet shows the unavailable earnings state without a balance or payout action', () => {
+test('cabinet has no payout placeholders or actions when the contract supplies no payout data', () => {
   const components = loader(name => name === '@/features/live/shared' ? {
     LiveState: () => null,
     useLiveResource: () => ({ loading: false, reload() {} }),
   } : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
   const snapshot = { account: account(), moderation: moderation() };
-  const render = role => renderToStaticMarkup(React.createElement(components.CabinetPanel, { role, snapshot, refreshKey: 'fixture' }));
-  const performer = render('performer');
-  assert.match(performer, /Заработок и выплаты/);
-  assert.match(performer, /Данные о заработке и выплатах пока недоступны/);
-  assert.doesNotMatch(performer, /₽|Вывести|История выплат/);
-  assert.doesNotMatch(render('customer'), /Заработок и выплаты/);
+  for (const role of ['customer', 'performer']) {
+    const html = renderToStaticMarkup(React.createElement(components.CabinetPanel, { role, snapshot, refreshKey: 'fixture' }));
+    assert.match(html, /Заказы|Переписки/);
+    assert.doesNotMatch(html, /Заработок и выплаты|Данные о заработке|Вывести|История выплат/);
+  }
 });
 test('private file example uses authenticated same-origin download and no public inline file embedding', () => {
   const components = loader(name => name === '@/features/live/shared' ? {} : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
