@@ -137,3 +137,19 @@
   .studly-app .activity-message-input{scroll-margin-bottom:calc(110px + var(--safe-bottom,0px));padding:0 10px}
 }
 @media(prefers-reduced-motion:reduce){.studly-app .activity-card-link{transition:none}.studly-app .activity-messages{scroll-behavior:auto}}
+
+.activity-telegram { margin-block: 0 18px; }
+.activity-notification-trigger {
+  padding: 3px 0;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+.activity-notification-trigger:hover,
+.activity-notification-link:hover { text-decoration: underline; }
+.activity-notification-body { margin-block-start: 14px; }
+.activity-notification-body p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.activity-notification-link { display: inline-block; margin-block-start: 6px; color: var(--accent-ink); }

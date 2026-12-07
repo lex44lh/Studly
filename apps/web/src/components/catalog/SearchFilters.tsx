@@ -6,7 +6,6 @@ import { normalizePriceInput, validatePriceRange } from "@/lib/catalog/search";
 
 type Props = {
   values: FilterValues;
-  isDemo: boolean;
   onMinPrice: (value: string) => void;
   onMaxPrice: (value: string) => void;
   onDuration: (value: DurationFilter) => void;
@@ -14,7 +13,7 @@ type Props = {
 };
 
 // Desktop sidebar and mobile dialog share fields and parent state.
-export function SearchFilters({ values, isDemo, onMinPrice, onMaxPrice, onDuration, onRating }: Props) {
+export function SearchFilters({ values, onMinPrice, onMaxPrice, onDuration, onRating }: Props) {
   const id = useId();
   const price = validatePriceRange(values.minPrice, values.maxPrice);
   return (
@@ -45,11 +44,9 @@ export function SearchFilters({ values, isDemo, onMinPrice, onMaxPrice, onDurati
       <fieldset className="filter-group">
         <legend>Рейтинг исполнителя</legend>
         <label className="filter-option" htmlFor={`${id}-rating`}>
-          <input id={`${id}-rating`} type="checkbox" checked={values.rating47} disabled={!isDemo}
-            aria-describedby={!isDemo ? `${id}-rating-note` : undefined} onChange={event => onRating(event.target.checked)} />
+          <input id={`${id}-rating`} type="checkbox" checked={values.rating47} onChange={event => onRating(event.target.checked)} />
           <span>От 4,7 и выше</span>
         </label>
-        {!isDemo && <p className="filter-note" id={`${id}-rating-note`}>Рейтинг пока недоступен.</p>}
       </fieldset>
     </>
   );

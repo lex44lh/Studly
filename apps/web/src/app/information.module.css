@@ -284,3 +284,16 @@
 .helpBubble a{text-decoration:underline}
 .helpTopics{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .helpTopics button[aria-pressed=true]{border-color:var(--accent-ink);color:var(--accent-ink)}
+
+.operator { align-self: start; scroll-margin-block: 16px; }
+.operator > summary { cursor: pointer; list-style: none; }
+.operator > summary::-webkit-details-marker { display: none; }
+.operator[open] > summary svg:last-child { transform: rotate(90deg); }
+.operator > div, .operator > p {
+  margin-top: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}

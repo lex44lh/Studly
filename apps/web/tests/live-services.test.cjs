@@ -14,7 +14,7 @@ function load(relative, mocks = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   function localRequire(name) {
     if (name in mocks) return mocks[name];
-    if (name.endsWith('.module.css')) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
+    if (name.endsWith('.css')) return { default: new Proxy({}, { get: (_, key) => String(key) }) };
     if (name.startsWith('@/')) return load(name.slice(2), mocks);
     if (name.startsWith('.')) return load(path.relative(sourceRoot, path.resolve(path.dirname(file), name)), mocks);
     return require(name);

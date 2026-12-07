@@ -94,3 +94,6 @@
 .previewHeading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
 .previewHeading h2{margin:0;font-size:19px}
 .previewCover{margin-bottom:18px}
+
+dialog.previewDialog { padding: clamp(14px, 4vw, 24px); }
+.previewDialog :global(.service-card) { box-shadow: none; }

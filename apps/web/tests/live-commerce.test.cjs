@@ -22,7 +22,8 @@ function loader(overrides = {}) {
       }
       return require(name);
     };
-    new Function('require', 'module', 'exports', js)(local, fixture, fixture.exports); return fixture.exports;
+    new Function('require', 'module', 'exports', 'setTimeout', 'clearTimeout', js)(
+      local, fixture, fixture.exports, overrides.setTimeout ?? setTimeout, overrides.clearTimeout ?? clearTimeout); return fixture.exports;
   }
   return load;
 }
@@ -156,7 +157,17 @@ function uiHarness(apiOverrides = {}) {
   const resources = new Map(), loaders = new Map(), calls = [], frames = new Map();
   const auth = { state: { status: 'authenticated', user: { id: 9, display_name: 'Fixture' } } };
   let current, currentName, currentProps, tree, dirty = false, effects = [], visited;
-  const hooks = { ...React, useLayoutEffect() {},
+  const scheduledQuotes = new Set();
+  function calculate() {
+    const scheduled = [...scheduledQuotes];
+    scheduledQuotes.clear();
+    for (const run of scheduled) run();
+  }
+  const clock = {
+    setTimeout(run) { scheduledQuotes.add(run); return run; },
+    clearTimeout(run) { scheduledQuotes.delete(run); },
+  };
+  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback,
     useState(initial) { const frame = current, i = frame.cursor++; if (!(i in frame.slots)) frame.slots[i] = typeof initial === 'function' ? initial() : initial; return [frame.slots[i], value => { const next = typeof value === 'function' ? value(frame.slots[i]) : value; if (!Object.is(next, frame.slots[i])) { frame.slots[i] = next; dirty = true; } }]; },
     useRef(initial) { const frame = current, i = frame.cursor++; return frame.slots[i] ??= { current: initial }; },
     useEffect(effect, deps) { const frame = current, i = frame.cursor++, previous = frame.dependencies.get(i); if (!previous || !deps || deps.some((x, n) => !Object.is(x, previous.deps[n]))) effects.push(() => { previous?.cleanup?.(); frame.dependencies.set(i, { deps, cleanup: effect() }); }); },
@@ -179,13 +190,15 @@ function uiHarness(apiOverrides = {}) {
     ...(apiOverrides.send ? { send: async (...args) => { lastMessage = { ...await apiOverrides.send(...args), client_message_id: args[1] }; return lastMessage; } } : {}),
     ...(apiOverrides.appeal ? { appeal: async (...args) => { lastCase = await apiOverrides.appeal(...args); return lastCase; } } : {}),
   } };
-  const load = loader({ react: hooks, '@/context/AuthContext': { useAuth: () => auth }, '@/lib/api/client': apiLoad(path.join(root, 'lib/api/client.ts')), '@/lib/api/commerce': commerceMock,
+  const load = loader({ ...clock, react: hooks, '@/context/AuthContext': { useAuth: () => auth }, '@/lib/api/client': apiLoad(path.join(root, 'lib/api/client.ts')), '@/lib/api/commerce': commerceMock,
     '@/features/live/shared': {
       LiveAccess: ({ children }) => auth.state.status === 'authenticated' ? React.createElement(React.Fragment, { key: auth.state.user.id }, children) : React.createElement('p', null, 'Войдите'),
       LiveState: ({ error, loading, retry }) => React.createElement('div', { role: error ? 'alert' : 'status' }, error ? 'Ошибка API' : loading ? 'Загружаем' : 'Нет данных', error && React.createElement('button', { onClick: retry }, 'Повторить')),
       useLiveResource: (key, load, interval) => { if (key) loaders.set(key, { load, interval }); return ({ data: resources.get(`${auth.state.user?.id}:${key}`) ?? resources.get(key), error: null, loading: !resources.has(key) && !resources.has(`${auth.state.user?.id}:${key}`), reload: () => calls.push({ reload: key }) }); },
     },
     'next/link': { __esModule: true, default: ({ children, ...props }) => React.createElement('a', props, children) },
+    'next/navigation': { useRouter: () => ({ back() {}, push() {} }) },
+    '@/features/live-services/LiveOwnServices': { __esModule: true, default: () => null },
   });
   const views = load(path.join(root, 'features/live-commerce/index.tsx'));
   const useWrite = load(path.join(root, 'features/live-commerce/useWrite.ts')).useWrite;
@@ -212,7 +225,7 @@ function uiHarness(apiOverrides = {}) {
     }
     throw Error('effects failed to settle');
   }
-  return { auth, resources, loaders, calls, mount, rerender: () => mount(), html: () => renderToStaticMarkup(tree), useWrite };
+  return { auth, resources, loaders, calls, mount, calculate, quoteScheduled: () => scheduledQuotes.size > 0, rerender: () => mount(), html: () => renderToStaticMarkup(tree), useWrite };
 }
 function nodes(tree, predicate) { const result = []; const visit = node => { if (Array.isArray(node)) return node.forEach(visit); if (!React.isValidElement(node)) return; if (predicate(node)) result.push(node); visit(node.props.children); }; visit(tree); return result; }
 function text(node) { return Array.isArray(node) ? node.map(text).join('') : React.isValidElement(node) ? text(node.props.children) : node == null || typeof node === 'boolean' ? '' : String(node); }
@@ -226,7 +239,7 @@ test('quote UI uses server snapshot, needs explicit consent and coalesces double
   let resolve;
   const h = uiHarness({ quote: async () => quote(), purchase: (...args) => { purchases.push(args); return new Promise(done => { resolve = done; }); } });
   let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender();
-  button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender();
+  h.calculate(); await tick(); tree = h.rerender();
   assert.match(h.html(), /1\s*365,11/); assert.equal(button(tree, 'Создать заказ').props.disabled, true);
   button(tree, 'Создать заказ').props.onClick(); await tick(); assert.equal(purchases.length, 0);
   checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender();
@@ -237,31 +250,45 @@ test('quote UI uses server snapshot, needs explicit consent and coalesces double
 test('unknown purchase outcome retains exact key, forbids replacing quote, and manual retry deduplicates', async () => {
   const storage = freshStorage(), keys = [];
   const h = uiHarness({ quote: async () => quote(), purchase: async (_id, key) => { keys.push(key); if (keys.length === 1) throw new ApiError(0, null); return order(); } });
-  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.rerender();
-  assert.match(h.html(), /Результат запроса неизвестен/); assert.equal(button(tree, 'Обновить расчёт').props.disabled, true); assert.ok([...storage.values()].some(value => JSON.parse(value).attempted));
+  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); h.calculate(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.rerender();
+  assert.match(h.html(), /Результат запроса неизвестен/); assert.equal(h.quoteScheduled(), false); assert.ok([...storage.values()].some(value => JSON.parse(value).attempted));
   button(tree, 'Повторить создание').props.onClick(); await tick(); h.rerender(); assert.equal(keys.length, 2); assert.equal(keys[0], keys[1]); assert.equal(storage.size, 0);
 });
 test('409 invalidates consent and requires a fresh reviewed quote before another order', async () => {
   freshStorage(); let quotes = 0, purchases = 0;
   const h = uiHarness({ quote: async () => ({ ...quote(), quote_id: ++quotes === 1 ? U : V }), purchase: async () => { purchases++; throw new ApiError(409, null); } });
-  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.rerender();
+  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); h.calculate(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.rerender();
   assert.equal(checkbox(tree), undefined); assert.match(h.html(), /новое согласие/);
-  button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender(); assert.equal(checkbox(tree).props.checked, false); assert.equal(button(tree, 'Создать заказ').props.disabled, true); assert.equal(purchases, 1);
+  h.calculate(); await tick(); tree = h.rerender(); assert.equal(checkbox(tree).props.checked, false); assert.equal(button(tree, 'Создать заказ').props.disabled, true); assert.equal(purchases, 1);
 });
 test('reload restores quote from GET and retains attempted key without automatic purchase or inherited consent', async () => {
   freshStorage(); const key = protocol.purchaseStorageKey(9, '42', [V]); protocol.savePurchaseIntent(key, { quoteId: U, requestKey: K, attempted: true });
   const calls = []; const h = uiHarness({ quoteDetail: async id => { calls.push(['GET', id]); return quote(); }, purchase: async (_id, requestKey) => { calls.push(['POST', requestKey]); return order(); } });
-  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); assert.deepEqual(calls, [['GET', U]]); assert.equal(checkbox(tree).props.checked, false); assert.equal(button(tree, 'Обновить расчёт').props.disabled, true);
+  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); assert.deepEqual(calls, [['GET', U]]); assert.equal(checkbox(tree).props.checked, false); assert.equal(h.quoteScheduled(), false);
   checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender(); button(tree, 'Повторить создание с прежним ключом').props.onClick(); await tick(); h.rerender(); assert.deepEqual(calls.at(-1), ['POST', K]);
 });
 test('changing extras invalidates quote display and consent without changing server totals locally', async () => {
-  freshStorage(); const h = uiHarness({ quote: async () => quote() }); let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender();
+  freshStorage(); const h = uiHarness({ quote: async () => quote() }); let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); h.calculate(); await tick(); tree = h.rerender(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.rerender();
   tree = h.mount('LiveQuote', { serviceId: '42', extras: [] }); assert.equal(checkbox(tree), undefined); assert.doesNotMatch(h.html(), /1\s*365,11/);
 });
 test('private order and chat views hide foreign records and expose no financial completion controls', () => {
   freshStorage(); const h = uiHarness(); h.resources.set('order:12', { ...order(), buyer: { id: 99, name: 'Private buyer' }, performer: { id: 98, name: 'Private performer' } }); h.mount('LiveOrderDetail', { id: '12' }); assert.match(h.html(), /Нет доступа/); assert.doesNotMatch(h.html(), /Сохранённые условия|Private buyer/);
   h.resources.set(`conversation:${U}`, { ...conversation(), participant_ids: [98, 99] }); h.mount('LiveConversation', { id: U }); assert.match(h.html(), /Нет доступа/); assert.doesNotMatch(h.html(), /Серверный контекст|Сообщение/);
-  h.resources.set('order:12', order()); h.resources.set('order-events:12:1:', page([])); h.resources.set('order-conversation:12', conversation()); h.mount('LiveOrderDetail', { id: '12' }); assert.match(h.html(), /Оплата недоступна/); assert.doesNotMatch(h.html(), /Завершить заказ|Оставить отзыв|Симулировать/);
+  h.resources.set('order:12', order()); h.resources.set('order-events:12:1:', page([])); h.resources.set('order-conversation:12', conversation()); h.mount('LiveOrderDetail', { id: '12' }); assert.match(h.html(), /Не оплачен/); assert.doesNotMatch(h.html(), /payment\/checkout/); assert.doesNotMatch(h.html(), /Завершить заказ|Оставить отзыв|Симулировать/);
+});
+test('checkout links use the order-specific Django path and only appear for the buyer', () => {
+  const checkout = '/api/v2/orders/12/payment/checkout/';
+  const payable = { ...order(), status: 'awaiting_payment', accepted_at: order().created_at, payment_checkout_url: checkout };
+  assert.equal(api.readOrder(payable).payment_checkout_url, checkout);
+  assert.throws(() => api.readOrder({ ...payable, payment_checkout_url: 'https://other.invalid/payment/' }), error => error.status === 502);
+  assert.throws(() => api.readOrder({ ...payable, payment_checkout_url: '/api/v2/orders/13/payment/checkout/' }), error => error.status === 502);
+  freshStorage(); const h = uiHarness();
+  h.resources.set('order:12', payable);
+  h.mount('LiveOrderDetail', { id: '12' });
+  assert.match(h.html(), /href="\/api\/v2\/orders\/12\/payment\/checkout\/">Оплатить/);
+  h.auth.state = { status: 'authenticated', user: { id: 7 } };
+  h.rerender();
+  assert.doesNotMatch(h.html(), /payment\/checkout/);
 });
 test('orders role selector reflects the route-supplied role and never infers participant identity from it', () => {
   for (const role of ['customer', 'performer', 'all']) {
@@ -291,11 +318,11 @@ test('message unknown outcome freezes text and retries same client_message_id wi
 test('changing extras aborts pending quote and late response cannot lock or replace the new selection', async () => {
   freshStorage(); const calls = []; let finish;
   const h = uiHarness({ quote: (_id, ids, signal) => { calls.push({ ids, signal }); return calls.length === 1 ? new Promise(resolve => { finish = resolve; }) : Promise.resolve({ ...quote(), selected_extras: [] }); } });
-  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.rerender();
-  assert.equal(button(tree, 'Получаем расчёт').props.disabled, true);
+  let tree = h.mount('LiveQuote', { serviceId: '42', extras: [extra] }); await tick(); tree = h.rerender(); h.calculate(); await tick(); tree = h.rerender();
+  assert.match(h.html(), /Получаем расчёт/);
   tree = h.mount('LiveQuote', { serviceId: '42', extras: [] }); assert.equal(calls[0].signal.aborted, true);
-  finish(quote()); await tick(); tree = h.rerender(); assert.equal(button(tree, 'Получить расчёт').props.disabled, false); assert.equal(checkbox(tree), undefined);
-  button(tree, 'Получить расчёт').props.onClick(); await tick(); h.rerender(); assert.equal(calls.length, 2); assert.deepEqual(calls[1].ids, []);
+  finish(quote()); await tick(); tree = h.rerender(); assert.equal(h.quoteScheduled(), true); assert.equal(checkbox(tree), undefined);
+  h.calculate(); await tick(); h.rerender(); assert.equal(calls.length, 2); assert.deepEqual(calls[1].ids, []);
 });
 test('polling starts at the last cursor and replaces a released message without a duplicate', async () => {
   freshStorage(); const calls = [];

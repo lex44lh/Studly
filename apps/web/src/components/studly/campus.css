@@ -1259,3 +1259,28 @@
   .studly-app .app .workspace { padding-left:max(18px,var(--safe-left));padding-right:max(18px,var(--safe-right)); }
   .studly-app .app .bottom-nav { padding-left:max(6px,var(--safe-left));padding-right:max(6px,var(--safe-right)); }
 }
+
+.studly-app .catalog-layout--collapsed { display: block; }
+.studly-app .catalog-layout--collapsed .filter-toggle { display: inline-flex; }
+.studly-app .live-subject-picker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-block-end: 22px;
+  font-weight: 650;
+}
+.studly-app .live-subject-picker select {
+  max-width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+}
+@media (min-width: 701px) {
+  .studly-app .catalog-layout--collapsed .filter-toggle span { display: inline; }
+}

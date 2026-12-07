@@ -29,7 +29,8 @@ function loadModules(overrides = {}) {
       if (name.startsWith('@/') || name.startsWith('.')) { const base = name.startsWith('@/') ? path.join(root, name.slice(2)) : path.resolve(path.dirname(file), name); return load([base, `${base}.ts`, `${base}.tsx`, path.join(base, 'index.tsx')].find(value => fs.existsSync(value) && fs.statSync(value).isFile())); }
       return require(name);
     }
-    new Function('require', 'module', 'exports', code)(local, fixture, fixture.exports); return fixture.exports;
+    new Function('require', 'module', 'exports', 'setTimeout', 'clearTimeout', code)(
+      local, fixture, fixture.exports, overrides.setTimeout ?? setTimeout, overrides.clearTimeout ?? clearTimeout); return fixture.exports;
   }
   return load;
 }
@@ -38,13 +39,23 @@ function harness(actor = 701) {
   const auth = { state: { status: 'authenticated', user: { id: actor } } }, resources = new Map(), frames = new Map(), calls = [];
   const server = { orders: [], currentOrder: null, purchaseReceipts: new Map(), actionReceipts: new Map(), messageReceipts: new Map(), messages: [message()], failPurchase: false, purchaseConflict: false, failAction: false, failMessage: false, quoteError: 0, getOrderError: 0, messagePages: false, quoteValue: quote() };
   let frame, effects, dirty, visited, currentName, props, tree;
-  const hooks = { ...React, useLayoutEffect() {},
+  const scheduledQuotes = new Set();
+  function calculate() {
+    const scheduled = [...scheduledQuotes];
+    scheduledQuotes.clear();
+    for (const run of scheduled) run();
+  }
+  const clock = {
+    setTimeout(run) { scheduledQuotes.add(run); return run; },
+    clearTimeout(run) { scheduledQuotes.delete(run); },
+  };
+  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback,
     useState(initial) { const owner = frame, index = owner.cursor++; if (!(index in owner.values)) owner.values[index] = typeof initial === 'function' ? initial() : initial; return [owner.values[index], value => { const next = typeof value === 'function' ? value(owner.values[index]) : value; if (!Object.is(next, owner.values[index])) { owner.values[index] = next; dirty = true; } }]; },
     useRef(initial) { const index = frame.cursor++; return frame.values[index] ??= { current: initial }; },
     useCallback(fn) { return fn; },
     useEffect(effect, dependencies) { const owner = frame, index = owner.cursor++, old = owner.effects.get(index); if (!old || !dependencies || dependencies.some((value, i) => !Object.is(value, old.dependencies[i]))) effects.push(() => { old?.cleanup?.(); owner.effects.set(index, { dependencies, cleanup: effect() }); }); },
   };
-  const load = loadModules({ react: hooks, '@/context/AuthContext': { useAuth: () => auth }, '@/features/live/shared': {
+  const load = loadModules({ ...clock, react: hooks, '@/context/AuthContext': { useAuth: () => auth }, '@/features/live/shared': {
     LiveAccess: ({ children }) => auth.state.status === 'authenticated' ? React.createElement(React.Fragment, { key: auth.state.user.id }, children) : React.createElement('p', null, 'Sign in'),
     LiveState: ({ error, loading }) => React.createElement('p', { role: error ? 'alert' : 'status' }, error ? 'API error' : loading ? 'Loading' : ''),
     useLiveResource: key => ({ data: resources.get(key) ?? (key?.startsWith('order-events:') ? page([]) : key?.startsWith('order-conversation:') ? conversation() : undefined), error: null, loading: !resources.has(key), reload() {} }),
@@ -97,7 +108,7 @@ function harness(actor = 701) {
     for (let i = 0; i < 12; i++) { effects = []; dirty = false; visited = new Set(); tree = expand(React.createElement(views[name], props), 'root'); for (const [id, owner] of frames) if (!visited.has(id)) { for (const effect of owner.effects.values()) effect.cleanup?.(); frames.delete(id); } effects.forEach(effect => effect()); if (!dirty) return tree; }
     throw Error('Effects did not settle');
   }
-  return { auth, server, resources, calls, api, reconcile, mount, html: () => renderToStaticMarkup(tree), useNetwork: () => { global.fetch = network; } };
+  return { auth, server, resources, calls, api, reconcile, mount, calculate, quoteScheduled: () => scheduledQuotes.size > 0, html: () => renderToStaticMarkup(tree), useNetwork: () => { global.fetch = network; } };
 }
 function nodes(tree, predicate) { const result = []; function visit(value) { if (Array.isArray(value)) return value.forEach(visit); if (!React.isValidElement(value)) return; if (predicate(value)) result.push(value); visit(value.props.children); } visit(tree); return result; }
 function text(value) { return Array.isArray(value) ? value.map(text).join('') : React.isValidElement(value) ? text(value.props.children) : value == null || typeof value === 'boolean' ? '' : String(value); }
@@ -108,13 +119,13 @@ const keyFor = () => protocol.pendingPurchaseStorageKey(701, '811');
 test('L1: reload discovers legacy attempted extras independently of empty selection and migrates only opaque IDs', async () => {
   global.sessionStorage = storage(); const legacy = protocol.purchaseStorageKey(701, '811', [E]); protocol.savePurchaseIntent(legacy, { quoteId: Q, requestKey: K, attempted: true });
   let restored, locked; const h = harness(); let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [], onRestoreExtras: ids => { restored = ids; }, onLockChange: value => { locked = value; } });
-  assert.equal(button(tree, 'Получить расчёт').props.disabled, true); await tick(); tree = h.mount();
-  assert.deepEqual(restored, [E]); assert.equal(locked, true); assert.match(h.html(), /Independent extra/); assert.equal(button(tree, 'Обновить расчёт').props.disabled, true); assert.equal(checkbox(tree).props.checked, false);
+  assert.equal(h.quoteScheduled(), false); await tick(); tree = h.mount();
+  assert.deepEqual(restored, [E]); assert.equal(locked, true); assert.match(h.html(), /Independent extra/); assert.equal(h.quoteScheduled(), false); assert.equal(checkbox(tree).props.checked, false);
   assert.deepEqual(JSON.parse(sessionStorage.getItem(keyFor())), { quoteId: Q, requestKey: K, attempted: true }); assert.doesNotMatch(sessionStorage.getItem(keyFor()), /price|amount|text|csrf|token|name/);
 });
 test('L1 exact regression: server creates extra order, loses response, reload reconciles same receipt to one current order', async () => {
   global.sessionStorage = storage(); const h = harness(); h.server.failPurchase = true;
-  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [extra] }); await tick(); tree = h.mount(); button(tree, 'Получить расчёт').props.onClick(); await tick(); tree = h.mount(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.mount(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.mount();
+  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [extra] }); await tick(); tree = h.mount(); h.calculate(); await tick(); tree = h.mount(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.mount(); button(tree, 'Создать заказ').props.onClick(); await tick(); tree = h.mount();
   assert.match(h.html(), /Результат запроса неизвестен/); const original = JSON.parse(sessionStorage.getItem(keyFor())); assert.equal(original.attempted, true); assert.equal(h.server.orders.length, 1);
   const reload = harness(); reload.server.orders = clone(h.server.orders); reload.server.currentOrder = clone(h.server.currentOrder); let restored;
   reload.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [], onRestoreExtras: ids => { restored = ids; } }); await tick(); reload.mount();
@@ -122,18 +133,18 @@ test('L1 exact regression: server creates extra order, loses response, reload re
 });
 test('L1: absent result retains original quote/extras/key through manual retry, including changed service revision', async () => {
   global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const h = harness();
-  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); tree = h.mount(); assert.match(h.html(), /Редакция услуги изменилась/); assert.equal(button(tree, 'Обновить расчёт').props.disabled, true);
+  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); tree = h.mount(); assert.match(h.html(), /Редакция услуги изменилась/); assert.equal(h.quoteScheduled(), false);
   checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.mount(); button(tree, 'Повторить создание с прежним ключом').props.onClick(); await tick(); h.mount(); const writes = h.calls.filter(call => call.path === '/api/v2/orders/' && call.method === 'POST'); assert.deepEqual(writes[0].body, { quote_id: Q, request_key: K }); assert.equal(h.server.orders.length, 1);
 });
 test('L1: unavailable quote blocks every new purchase until a matching server order is reconciled', async () => {
   global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const h = harness(); h.server.quoteError = 404;
-  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); tree = h.mount(); assert.equal(button(tree, 'Получить расчёт').props.disabled, true); assert.match(h.html(), /Новое оформление заблокировано/); assert.equal(checkbox(tree), undefined);
+  let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); tree = h.mount(); assert.equal(h.quoteScheduled(), false); assert.match(h.html(), /Новое оформление заблокировано/); assert.equal(checkbox(tree), undefined);
   h.server.orders = [order()]; h.server.currentOrder = { ...order(), status: 'cancelled', revision: 3, closed_at: at, available_actions: [] }; button(tree, 'Повторить чтение').props.onClick(); h.mount(); await tick(); h.mount(); assert.match(h.html(), /Отменён заказчиком/); assert.equal(h.calls.some(call => call.path === '/api/v2/orders/' && call.method === 'POST'), false);
 });
 test('L1: another account cannot discover pending identity; mismatched quote/service/performer fail closed', async () => {
-  global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const other = harness(702); other.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, extras: [] }); await tick(); const otherTree = other.mount(); assert.equal(other.calls.some(call => call.path.includes('/quotes/')), false); assert.equal(button(otherTree, 'Получить расчёт').props.disabled, false);
+  global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const other = harness(702); other.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, extras: [] }); await tick(); other.mount(); assert.equal(other.calls.some(call => call.path.includes('/quotes/')), false); assert.equal(other.quoteScheduled(), true);
   for (const patch of [{ service_id: 999 }, { performer_id: 701 }, { performer_id: 799 }]) {
-    const h = harness(); h.server.quoteValue = { ...quote(), ...patch }; h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); const tree = h.mount(); assert.equal(button(tree, 'Получить расчёт').props.disabled, true); assert.equal(checkbox(tree), undefined);
+    const h = harness(); h.server.quoteValue = { ...quote(), ...patch }; h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); const tree = h.mount(); assert.equal(h.quoteScheduled(), false); assert.equal(checkbox(tree), undefined);
   }
 });
 test('L1: corrupted or ambiguous attempted storage is not silently replaced by a new independent key', () => {
@@ -141,16 +152,16 @@ test('L1: corrupted or ambiguous attempted storage is not silently replaced by a
   sessionStorage.removeItem(keyFor()); protocol.savePurchaseIntent(protocol.purchaseStorageKey(701, '811', [E]), { quoteId: Q, requestKey: K, attempted: true }); protocol.savePurchaseIntent(protocol.purchaseStorageKey(701, '811', []), { quoteId: C, requestKey: E, attempted: true }); assert.equal(protocol.discoverPurchaseIntent(701, '811').blocked, true);
 });
 test('L1: an unattempted stale quote is discarded, while another service never inherits the pending quote', async () => {
-  global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: false }); const stale = harness(); stale.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); let tree = stale.mount(); assert.equal(checkbox(tree), undefined); assert.equal(button(tree, 'Получить расчёт').props.disabled, false); assert.equal(sessionStorage.getItem(keyFor()), null);
-  protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const active = harness(); active.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); tree = active.mount(); assert.ok(checkbox(tree)); tree = active.mount('LiveQuote', { serviceId: '812', serviceRevision: 1, performerId: 799, extras: [] }); assert.equal(checkbox(tree), undefined); await tick(); tree = active.mount(); assert.equal(button(tree, 'Получить расчёт').props.disabled, false); assert.ok(sessionStorage.getItem(keyFor()));
+  global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: false }); const stale = harness(); stale.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); let tree = stale.mount(); assert.equal(checkbox(tree), undefined); assert.equal(stale.quoteScheduled(), true); assert.equal(sessionStorage.getItem(keyFor()), null);
+  protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const active = harness(); active.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); tree = active.mount(); assert.ok(checkbox(tree)); assert.equal(checkbox(active.mount('LiveQuote', { serviceId: '812', serviceRevision: 1, performerId: 799, extras: [] })), undefined); await tick(); active.mount(); assert.equal(active.quoteScheduled(), true); assert.ok(sessionStorage.getItem(keyFor()));
 });
 test('L1: storage access failure blocks new checkout rather than losing an uncertain purchase key', async () => {
-  global.sessionStorage = { getItem() { throw Error('Storage disabled'); }, setItem() { throw Error('Storage disabled'); }, removeItem() {} }; const h = harness(); h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); const tree = h.mount(); assert.equal(button(tree, 'Получить расчёт').props.disabled, true); assert.match(h.html(), /Новое оформление заблокировано/); assert.equal(h.calls.some(call => call.method === 'POST'), false);
+  global.sessionStorage = { getItem() { throw Error('Storage disabled'); }, setItem() { throw Error('Storage disabled'); }, removeItem() {} }; const h = harness(); h.mount('LiveQuote', { serviceId: '811', serviceRevision: 3, performerId: 702, extras: [] }); await tick(); h.mount(); assert.equal(h.quoteScheduled(), false); assert.match(h.html(), /Новое оформление заблокировано/); assert.equal(h.calls.some(call => call.method === 'POST'), false);
 });
 test('L1: 409 after an unknown purchase plus an empty order list cannot release the unresolved intent', async () => {
   global.sessionStorage = storage(); protocol.savePurchaseIntent(keyFor(), { quoteId: Q, requestKey: K, attempted: true }); const h = harness(); h.server.purchaseConflict = true;
   let tree = h.mount('LiveQuote', { serviceId: '811', serviceRevision: 4, performerId: 702, extras: [] }); await tick(); tree = h.mount(); checkbox(tree).props.onChange({ target: { checked: true } }); tree = h.mount(); button(tree, 'Повторить создание с прежним ключом').props.onClick(); await tick(); tree = h.mount();
-  assert.equal(button(tree, 'Обновить расчёт').props.disabled, true); assert.equal(checkbox(tree).props.checked, false); assert.match(h.html(), /результат предыдущего оформления пока не подтверждён/); assert.deepEqual(JSON.parse(sessionStorage.getItem(keyFor())), { quoteId: Q, requestKey: K, attempted: true }); assert.equal(h.calls.some(call => call.path === '/api/v2/quotes/' && call.method === 'POST'), false);
+  assert.equal(h.quoteScheduled(), false); assert.equal(checkbox(tree).props.checked, false); assert.match(h.html(), /результат предыдущего оформления пока не подтверждён/); assert.deepEqual(JSON.parse(sessionStorage.getItem(keyFor())), { quoteId: Q, requestKey: K, attempted: true }); assert.equal(h.calls.some(call => call.path === '/api/v2/quotes/' && call.method === 'POST'), false);
 });
 test('C1: immutable accept receipt replay is followed by GET and displays the later cancellation, not awaiting_payment', async () => {
   global.sessionStorage = storage(); const h = harness(702); const initial = { ...order(), available_actions: ['accept', 'decline'] }; h.server.currentOrder = clone(initial); h.server.failAction = true; h.resources.set('order:852', initial);

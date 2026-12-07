@@ -4,11 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import BrandMark from "@/components/BrandMark";
+import { demoMode } from "@/lib/data-mode";
+import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
+import { useDemoCatalog } from "@/features/demo-workspace/catalog";
 import { startingSubjects } from "@/lib/catalog/taxonomy";
 import { Icon } from "@/components/studly/Icon";
 
 export default function HomePage() {
   const router = useRouter();
+  const services = useDemoCatalog();
   const [searchQuery, setSearchQuery] = useState("");
   const handleSearch = () => {
     const query = searchQuery.trim();
@@ -20,7 +24,7 @@ export default function HomePage() {
   };
   return <div className="campus-page">
     <section className="page-panel home-hero">
-      <div><header className="page-heading"><div><p className="page-eyebrow">СВОИ ЛЮДИ. НУЖНЫЕ НАВЫКИ.</p><h1>Твоя задача.<br /><span>Чья-то сильная сторона.</span></h1><p className="page-intro">От учёбы до творчества — найди нужную помощь в своём кампусе.</p></div></header>
+      <div><header className="page-heading"><div><h1>Твоя задача.<br /><span>Чья-то сильная сторона.</span></h1><p className="page-intro">От учёбы до творчества — найди нужную помощь.</p></div></header>
         <form className="home-search" role="search" onSubmit={event => { event.preventDefault(); handleSearch(); }}>
           <Icon name="search" /><label className="sr-only" htmlFor="home-search">Поиск услуг</label>
           <input id="home-search" type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="С чем нужна помощь?" />
@@ -29,16 +33,18 @@ export default function HomePage() {
       </div><div className="home-ribbon" aria-hidden="true"><BrandMark size={120} /></div>
     </section>
     <section className="page-section" aria-labelledby="home-subjects">
-      <div className="page-section-title"><h2 id="home-subjects">Предметы</h2><Link href="/search">Весь каталог <Icon name="arrow" /></Link></div>
+      <div className="page-section-title"><h2 id="home-subjects">Предметы</h2></div>
       <div className="home-categories home-subjects">{startingSubjects.map(({ subject, icon }) => (
-        <Link key={subject} href={`/examples?subject=${encodeURIComponent(subject)}`} className="home-category">
+        <Link key={subject} href={`/search?subject=${encodeURIComponent(subject)}`} className="home-category">
           <Icon name={icon} /><span>{subject}</span><Icon name="arrow" />
         </Link>
       ))}</div>
     </section>
-    <div className="page-actions page-section">
-      <Link href="/examples" className="page-button-secondary">Примеры услуг</Link>
-      <Link href="/rules" className="page-button-secondary">Документы STUDLY</Link>
-    </div>
+    <section className="page-section" aria-labelledby="home-popular">
+      <div className="page-section-title"><h2 id="home-popular">Популярные услуги</h2></div>
+      {demoMode && services.length ? <div className="page-grid">{services.slice(0, 3).map(service =>
+        <CampusServiceCard key={service.id} {...service} isDemo />)}</div>
+        : <p className="page-muted">Пока нет популярных услуг.</p>}
+    </section>
   </div>;
 }

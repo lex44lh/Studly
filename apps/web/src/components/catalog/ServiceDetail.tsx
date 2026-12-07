@@ -96,12 +96,10 @@ export function ServiceDetail(props: DetailProps) {
         </section>
 
         {listing && <>
-          <section className="sd-panel sd-extras" aria-labelledby="extras-title">
+          {listing.extras && <section className="sd-panel sd-extras" aria-labelledby="extras-title">
             <div className="sd-section-label"><h2 id="extras-title">Дополнительные услуги</h2></div>
-            {listing.extras || <p className="sd-muted">Дополнительные услуги пока недоступны.</p>}
-          </section>
-
-          <section className="sd-conditions" aria-labelledby="conditions-title"><Icon name="book" /><div><h2 id="conditions-title">Перед оформлением</h2><p>{listing.isDemoMode ? "Можно обсудить детали в демо-чате. Заказ сохранится только в этом браузере. Настоящих платежей нет." : "Проверьте серверный расчёт и выбранные дополнения перед оформлением. Если условия изменятся, потребуется новый расчёт и ваше согласие. Оплата пока недоступна."}</p></div></section>
+            {listing.extras}
+          </section>}
         </>}
       </div>
 

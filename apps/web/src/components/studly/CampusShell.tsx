@@ -3,10 +3,12 @@
 import { useOptionalDemoWorkspace } from "@/features/demo-workspace/Provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CAMPUS_THEME_KEY } from "@/lib/campus-theme";
 import BrandMark from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
+import { accountClient } from "@/lib/api/account";
+import { useLiveResource } from "@/features/live/shared";
 import { demoMode } from "@/lib/data-mode";
 import { useCampusPlatform } from "@/lib/telegram/campus-platform";
 import { Icon, type IconName } from "./Icon";
@@ -91,7 +93,10 @@ export function CampusShell({ children, skipLabel = "Перейти к ката�
   const onboarding = variant === "onboarding";
   const activeHref = pathname === "/" ? "/" : /^\/(search|service|category)(\/|$)/.test(pathname) ? "/search" : pathname.startsWith("/favorites") ? "/favorites" : pathname.startsWith("/chats") ? "/chats" : /^\/(profile|orders|create-service)(\/|$)/.test(pathname) ? "/profile" : "";
   const currentFor = (href: string) => href === activeHref ? (pathname === href ? "page" as const : "location" as const) : undefined;
-  const { sdkReady } = useAuth();
+  const { sdkReady, state } = useAuth();
+  const [menuOpened, setMenuOpened] = useState(false);
+  const { data: menuAccount } = useLiveResource(menuOpened && state.status === "authenticated" && !demoMode ? "menu-account" : null, accountClient.account);
+  const canPerform = menuAccount?.id === state.user?.id && menuAccount?.capabilities.performer;
   const platform = useCampusPlatform(sdkReady);
   const manualTheme = useSyncExternalStore(subscribeToManualTheme, getManualTheme, getServerManualTheme);
   const menu = useRef<HTMLDialogElement>(null);
@@ -108,16 +113,16 @@ export function CampusShell({ children, skipLabel = "Перейти к ката�
           {demoMode && <span className="demo-label" title="Демонстрационные данные. Реальных заказов и платежей нет.">ДЕМО</span>}
           {!onboarding && !administration && <Link href="/create-service" className="publish-btn">Предложить услугу</Link>}
           <button type="button" className="icon-btn theme-toggle" onClick={toggleTheme} aria-label="Переключить светлую и тёмную тему"><span className="theme-light-icon"><Icon name="moon" /></span><span className="theme-dark-icon"><Icon name="sun" /></span></button>
-          <button type="button" className="icon-btn menu-toggle" onClick={() => menu.current?.showModal()} aria-label="Открыть меню"><Icon name="menu" /></button>
+          <button type="button" className="icon-btn menu-toggle" onClick={() => { menu.current?.showModal(); setMenuOpened(true); }} aria-label="Открыть меню"><Icon name="menu" /></button>
         </div>
       </header>
       <main className="workspace" id="campus-content" tabIndex={-1}>{children}</main>
       {!onboarding && !administration && <nav className="bottom-nav" aria-label="Нижняя навигация">{navigation.map(item => <Link key={item.href} href={item.href} className={`bottom-item${item.href === activeHref ? " is-active" : ""}`} aria-current={currentFor(item.href)}><Icon name={item.icon} /><span>{item.label}</span></Link>)}</nav>}
-      <dialog ref={menu} className="menu-dialog" aria-labelledby="campus-menu-title" onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
+      <dialog ref={menu} className="menu-dialog" onClose={() => setMenuOpened(false)} aria-labelledby="campus-menu-title" onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
         <div className="dialog-inner"><div className="dialog-heading"><h2 id="campus-menu-title">Меню STUDLY</h2><button type="button" className="icon-btn" aria-label="Закрыть меню" onClick={() => menu.current?.close()}><Icon name="close" /></button></div>
           {(onboarding || administration) && <nav className="menu-links" aria-label="Основные страницы">{navigation.slice(0, 4).map(({ href, label }) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>}
           <h3 className="campus-menu-subtitle">Мой аккаунт</h3>
-          <nav className="menu-links" aria-label="Мой аккаунт">{accountLinks.map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
+          <nav className="menu-links" aria-label="Мой аккаунт">{[...accountLinks, ...(canPerform ? [["/statistics", "Статистика"], ["/payouts", "Выплаты"]] : [])].map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
           <h3 className="campus-menu-subtitle">О платформе</h3>
           <nav className="menu-links" aria-label="О платформе">{platformLinks.map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
           {workspace?.state?.account && <p className="page-muted">Демо-аккаунт · {workspace.state.account.name} · {workspace.state.account.activeRole === "customer" ? "Ищу помощь" : "Оказываю услуги"}</p>}

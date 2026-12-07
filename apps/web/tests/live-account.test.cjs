@@ -8,6 +8,7 @@ const React = require('react');
 const { renderToStaticMarkup } = require('react-dom/server');
 const root = path.resolve(__dirname, '../src');
 const componentPath = path.join(root, 'features/live-account/LiveAccountWorkspace.tsx');
+const toolsPath = path.join(root, 'features/live-account/PerformerTools.tsx');
 const registrationPath = path.join(root, 'context/RegistrationContext.tsx');
 const uuid = '00000000-0000-4000-8000-000000000001';
 const id = '00000000-0000-4000-8000-000000000002';
@@ -18,11 +19,13 @@ function loader(override = () => undefined) {
     if (cache.has(file)) return cache.get(file).exports;
     const fixture = { exports: {} }; cache.set(file, fixture);
     let source = fs.readFileSync(file, 'utf8');
-    if (file === componentPath) source += '\nexport { ModerationPanel, CabinetPanel, PortfolioPanel, ExampleEditor, AccountBody };';
+    if (file === componentPath) source += '\nexport { ModerationPanel, PortfolioPanel, ExampleEditor, AccountBody };';
+    if (file === toolsPath) source += '\nexport { PerformerToolContent };';
     if (file === registrationPath) source += '\nexport { RegistrationSession };';
     const code = ts.transpileModule(source, { fileName: file, compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
     const localRequire = name => {
       const value = override(name, file); if (value !== undefined) return value;
+      if (name.endsWith('.json')) return JSON.parse(fs.readFileSync(path.resolve(path.dirname(file), name), 'utf8'));
       if (name.endsWith('.css')) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
       if (name === 'next/link') return { __esModule: true, default: ({ children, ...props }) => React.createElement('a', props, children) };
       if (name === 'next/image') return { __esModule: true, default: props => { const imageProps = { ...props }; delete imageProps.unoptimized; return React.createElement('img', imageProps); } };
@@ -313,11 +316,11 @@ test('registration and favorites remount private state when the same actor recei
   assert.notEqual(registrationKey(), firstRegistration); assert.notEqual(favoritesKey(), firstFavorites);
   assert.match(registrationKey(), /authenticated:7:2$/); assert.match(favoritesKey(), /authenticated:7:2$/);
 });
-test('moderation UI reads missing fields/reason and cannot resubmit a pending or unready profile', () => {
+test('moderation UI keeps decisions in notifications and reads missing fields and cannot resubmit a pending or unready profile', () => {
   const components = loader(name => name === '@/features/live/shared' ? {} : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
   const writer = { blocked: false };
   const pending = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ status: 'pending', reason: 'Server reason' }), writer }));
-  assert.match(pending, /Server reason/); assert.doesNotMatch(pending, /Отправить профиль на модерацию/);
+  assert.doesNotMatch(pending, /Server reason/); assert.doesNotMatch(pending, /Отправить профиль на модерацию/);
   const approved = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ status: 'approved', approved: true }), writer }));
   assert.match(approved, /Одобрен/); assert.doesNotMatch(approved, /Подан:|подтверждено сервером|Отправить профиль на модерацию/);
   const unready = renderToStaticMarkup(React.createElement(components.ModerationPanel, { moderation: moderation({ ready_to_submit: false, missing_fields: ['portfolio'] }), writer }));
@@ -325,28 +328,30 @@ test('moderation UI reads missing fields/reason and cannot resubmit a pending or
 });
 test('cabinet shows server counts and only available metrics', () => {
   let data = cabinet('performer');
-  const components = loader(name => name === '@/features/live/shared' ? { LiveState: () => null, useLiveResource: () => ({ data, loading: false, reload() {} }) } : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
-  const render = () => renderToStaticMarkup(React.createElement(components.CabinetPanel, { role: 'performer', snapshot: { account: account(), moderation: moderation() }, refreshKey: 'fixture' }));
+  const components = loader(name => name === '@/features/live/shared' ? {
+    LiveState: () => null, useLiveResource: () => ({ data: { performer: true, cabinet: data } }),
+  } : name === '@/context/AuthContext' ? { useAuth: () => ({ state: { user: { id: 7 } } }) } : undefined)(toolsPath);
+  const render = () => renderToStaticMarkup(React.createElement(components.PerformerToolContent, { tool: 'statistics' }));
   const withoutStatistics = render();
-  assert.match(withoutStatistics, /<strong>2<\/strong><span>Заказов в истории/);
+  assert.match(withoutStatistics, /<strong>2<\/strong><span>Всего заказов/);
   assert.match(withoutStatistics, /href="\/orders\?role=performer"/);
-  assert.doesNotMatch(withoutStatistics, /Средняя оценка|Завершено заказов|Черновики|Заработок и выплаты|Вывести/);
+  assert.doesNotMatch(withoutStatistics, /Средняя оценка|Завершено|Черновики|Заработок и выплаты|Вывести/);
   data = { ...data, statistics: { ...data.statistics, rating: 4.8, completed_orders: 0 } };
   const withStatistics = render();
   assert.match(withStatistics, /<strong>4\.8<\/strong><span>Средняя оценка/);
-  assert.match(withStatistics, /<strong>0<\/strong><span>Завершено заказов/);
+  assert.match(withStatistics, /<strong>0<\/strong><span>Завершено/);
 });
-test('cabinet has no payout placeholders or actions when the contract supplies no payout data', () => {
+test('payouts are role-gated and expose no financial action without a server contract', () => {
+  let performer = false;
   const components = loader(name => name === '@/features/live/shared' ? {
-    LiveState: () => null,
-    useLiveResource: () => ({ loading: false, reload() {} }),
-  } : name === '@/context/AuthContext' ? {} : undefined)(componentPath);
-  const snapshot = { account: account(), moderation: moderation() };
-  for (const role of ['customer', 'performer']) {
-    const html = renderToStaticMarkup(React.createElement(components.CabinetPanel, { role, snapshot, refreshKey: 'fixture' }));
-    assert.match(html, /Заказы|Переписки/);
-    assert.doesNotMatch(html, /Заработок и выплаты|Данные о заработке|Вывести|История выплат/);
-  }
+    LiveState: () => null, useLiveResource: () => ({ data: { performer } }),
+  } : name === '@/context/AuthContext' ? { useAuth: () => ({ state: { user: { id: 7 } } }) } : undefined)(toolsPath);
+  const render = () => renderToStaticMarkup(React.createElement(components.PerformerToolContent, { tool: 'payouts' }));
+  assert.match(render(), /Раздел доступен исполнителям/);
+  performer = true;
+  const html = render();
+  assert.match(html, /Выплаты пока недоступны/);
+  assert.doesNotMatch(html, /Вывести|<form|<input/);
 });
 test('private file example uses authenticated same-origin download and no public inline file embedding', () => {
   const components = loader(name => name === '@/features/live/shared' ? {} : name === '@/context/AuthContext' ? {} : undefined)(componentPath);

@@ -7,11 +7,13 @@ export type MoneySnapshot = {
   buyer_fee_percent: string; buyer_fee_amount: string; total_amount: string; tariff_code: string;
 };
 export type QuoteV2 = MoneySnapshot & { quote_id: string; service_id: number; service_revision: number; performer_id: number; extras_amount: string };
+const paymentStatuses = ["unpaid", "registering", "pending", "declined", "paid", "refunded", "reversed"] as const;
+export type PaymentStatus = (typeof paymentStatuses)[number];
 export type OrderAction = "accept" | "cancel" | "decline";
 export type OrderV2 = MoneySnapshot & {
   id: number; service_id: number; service_revision: number; revision: number; request_key: string;
   buyer: { id: number; name: string }; performer: { id: number; name: string };
-  quote_id: string | null; available_actions: OrderAction[]; payment_status: "unpaid";
+  quote_id: string | null; available_actions: OrderAction[]; payment_status: PaymentStatus; payment_checkout_url?: string;
   status: "pending_acceptance" | "awaiting_payment" | "cancelled" | "declined";
   created_at: string; accepted_at: string | null; closed_at: string | null;
 };
@@ -49,7 +51,9 @@ export function readOrder(value: OrderV2): OrderV2 {
   if (!positive(value.id) || !positive(value.service_id) || !positive(value.service_revision) || !positive(value.revision) || !uuid(value.request_key) ||
     !value.buyer || !positive(value.buyer.id) || typeof value.buyer.name !== "string" || !value.performer || !positive(value.performer.id) || typeof value.performer.name !== "string" ||
     (value.quote_id !== null && !uuid(value.quote_id)) || !Array.isArray(value.available_actions) || value.available_actions.some(x => !["accept", "cancel", "decline"].includes(x)) ||
-    value.payment_status !== "unpaid" || !["pending_acceptance", "awaiting_payment", "cancelled", "declined"].includes(value.status) || !timestamp(value.created_at) ||
+    !paymentStatuses.includes(value.payment_status) ||
+    (value.payment_checkout_url !== undefined && value.payment_checkout_url !== `/api/v2/orders/${value.id}/payment/checkout/`) ||
+    (value.status === "pending_acceptance" && (value.payment_status !== "unpaid" || value.payment_checkout_url !== undefined)) || !["pending_acceptance", "awaiting_payment", "cancelled", "declined"].includes(value.status) || !timestamp(value.created_at) ||
     (value.accepted_at !== null && !timestamp(value.accepted_at)) || (value.closed_at !== null && !timestamp(value.closed_at))) invalid();
   return value;
 }

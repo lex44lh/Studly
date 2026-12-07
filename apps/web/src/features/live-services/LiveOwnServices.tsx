@@ -10,13 +10,13 @@ import styles from "./own-services.module.css";
 
 function OwnServicesContent() {
   const [query, setQuery] = useState("");
-  const resource = useLiveResource(`own-services:${query}`, signal => servicesClient.myList(query, signal));
+  const resource = useLiveResource(`own-services:${query}`, signal => servicesClient.myList(query, signal), 15000);
   const page = resource.data;
   const create = <Link className="page-button" href="/create-service">Создать черновик</Link>;
   function navigate(url: string) { setQuery(pagePath(url, "my/services/", 2).split("?")[1] ?? ""); }
 
   return <section className={`page-panel ${styles.section}`} aria-labelledby="live-own-services-title">
-    <h2 id="live-own-services-title">Мои услуги</h2>
+    <h2 id="live-own-services-title">Объявления</h2>
     {!page ? <LiveState error={resource.error} loading={resource.loading} retry={resource.reload} /> : page.count === 0 ?
       <div className={styles.empty}><p>У вас пока нет услуг.</p>{create}</div> :
       <>

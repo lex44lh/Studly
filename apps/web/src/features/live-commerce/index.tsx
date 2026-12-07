@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffectEvent, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import BackButton from "@/components/BackButton";
 import { useAuth } from "@/context/AuthContext";
 import { ApiError, apiErrorMessage, requestKey } from "@/lib/api/client";
 import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
 import { Icon } from "@/components/studly/Icon";
+import LiveOwnServices from "@/features/live-services/LiveOwnServices";
 import { servicesClient } from "@/lib/api/services";
 import { money } from "@/lib/api/catalog";
 import { commerceClient, mergeMessages, type Conversation, type Message, type MoneySnapshot, type OrderAction, type OrderV2, type QuoteExtra, type QuoteV2 } from "@/lib/api/commerce";
@@ -16,6 +19,11 @@ import { useWrite } from "./useWrite";
 import styles from "./commerce.module.css";
 
 const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался" };
+const paymentLabels = { unpaid: "Не оплачен", registering: "Проверяем платёж", pending: "Ожидает подтверждения банка", declined: "Оплата отклонена", paid: "Оплачен", refunded: "Деньги возвращены", reversed: "Списание отменено банком" };
+function orderLabel(order: OrderV2) {
+  return order.status === "awaiting_payment" && order.payment_status !== "unpaid"
+    ? paymentLabels[order.payment_status] : statuses[order.status];
+}
 const actions: Record<OrderAction, string> = { accept: "Принять заказ", cancel: "Отменить заказ", decline: "Отказаться от заказа" };
 const displayMoney = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const shortTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
@@ -25,8 +33,8 @@ const asksToLeave = (text: string) => /(?:https?:\/\/)?(?:t\.me|wa\.me|api\.what
   || /(?:переведите|переведи|оплати(?:те)?)[^.!?\n]{0,32}(?:на карту|по номеру|по ссылке)/iu.test(text);
 const storageWarning = "Браузер не сохранил ключ повторного запроса. До уточнения результата не перезагружайте страницу; проверьте список заказов. На этой странице повтор сохранит прежний ключ.";
 function useViewer() { const { state } = useAuth(); return state.status === "authenticated" ? state.user!.id : null; }
-function Frame({ title, children }: { title: string; children: ReactNode }) {
-  return <div className={styles.page}><header className={styles.intro}><h1>{title}</h1></header>{children}</div>;
+function Frame({ title, children, back = false }: { title: string; children: ReactNode; back?: boolean }) {
+  return <div className={styles.page}>{back && <BackButton />}<header className={styles.intro}><h1>{title}</h1></header>{children}</div>;
 }
 function WriteError({ error, unknown }: { error: unknown; unknown: boolean }) {
   if (!error) return null;
@@ -36,7 +44,7 @@ function Snapshot({ value }: { value: MoneySnapshot }) {
   return <><dl className={styles.money}>
     <div><dt>Основная услуга</dt><dd>{displayMoney.format(Number(value.base_price_amount))}</dd></div>
     {value.selected_extras.map(extra => <div key={extra.id}><dt>{extra.title} · +{extra.extra_days} дн.</dt><dd>{displayMoney.format(Number(extra.price_amount))}</dd></div>)}
-    <div><dt>Комиссия STUDLY · {Number(value.buyer_fee_percent)}%</dt><dd>{displayMoney.format(Number(value.buyer_fee_amount))}</dd></div>
+    <div><dt>Комиссия платформы · {Number(value.buyer_fee_percent)}%</dt><dd>{displayMoney.format(Number(value.buyer_fee_amount))}</dd></div>
     <div className={styles.total}><dt>Итого</dt><dd>{displayMoney.format(Number(value.total_amount))}</dd></div>
   </dl><p className={styles.muted}>Срок: {value.duration_days} дн.</p></>;
 }
@@ -63,7 +71,8 @@ function QuoteContent({ serviceId, extras, serviceRevision, performerId, onResto
   const [storageBlocked, setStorageBlocked] = useState(false);
   const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [restoredAttempted, setRestoredAttempted] = useState(false);
-  const quoteCurrent = quote && (restoredAttempted || quote.signature === signature) ? quote : null;
+  const quoteCurrent = quote && (restoredAttempted || (quote.signature === signature
+    && (serviceRevision === undefined || quote.value.service_revision === serviceRevision))) ? quote : null;
   const unresolved = restoring || restoredScope !== restorationScope || storageBlocked || orderWrite.busy || orderWrite.unknown || restoredAttempted;
   // Opaque purchase IDs survive reload. GET restores the actual server snapshot;
   // consent is always fresh and no POST is replayed during restoration.
@@ -94,7 +103,7 @@ function QuoteContent({ serviceId, extras, serviceRevision, performerId, onResto
       const restoredIds = value.selected_extras.map(item => item.id).sort();
       setQuote({ signature: `${serviceId}:${restoredIds.join(",")}`, value, requestKey: saved.requestKey });
       onRestoreExtras?.(restoredIds);
-      setNotice(saved.attempted ? "Восстановлено прежнее намерение покупки с исходными дополнениями. Новое оформление заблокировано до выяснения результата. Просмотрите сохранённый расчёт и подтвердите повтор с прежним ключом." : "Восстановлен предыдущий расчёт. Просмотрите условия и подтвердите согласие заново.");
+      setNotice(saved.attempted ? "Восстановлено прежнее намерение покупки с исходными дополнениями. Новое оформление заблокировано до выяснения результата. Просмотрите сохранённый расчёт и подтвердите повтор с прежним ключом." : "");
     }).catch(error => { if (!controller.signal.aborted) { setStorageBlocked(true); setNotice(`${apiErrorMessage(error)} Новое оформление заблокировано до проверки предыдущего намерения.`); } })
       .finally(() => { if (!controller.signal.aborted) { setRestoredScope(restorationScope); setRestoring(false); } });
     return () => controller.abort();
@@ -111,6 +120,14 @@ function QuoteContent({ serviceId, extras, serviceRevision, performerId, onResto
       if (!savePurchaseIntent(storageKey, { quoteId: result.value.quote_id, requestKey: key, attempted: false })) { setStorageBlocked(true); setNotice(storageWarning); }
     }
   }
+  const autoCalculate = useEffectEvent(() => { void calculate(); });
+  const readyForQuote = !unresolved && !quoteCurrent && !order;
+  useEffect(() => {
+    if (!readyForQuote) return;
+    const timer = setTimeout(() => autoCalculate(), 250);
+    return () => clearTimeout(timer);
+  }, [readyForQuote, signature, restorationScope]);
+
   async function purchase() {
     if (!quoteCurrent || quoteCurrent.value.service_id !== Number(serviceId) || consent !== quoteCurrent.value.quote_id || orderWrite.busy || order || storageBlocked || restoring || restoredScope !== restorationScope) return;
     const value = quoteCurrent.value;
@@ -152,21 +169,21 @@ function QuoteContent({ serviceId, extras, serviceRevision, performerId, onResto
       if (quoteCurrent.requestKey) savePurchaseIntent(storageKey, { quoteId: value.quote_id, requestKey: quoteCurrent.requestKey, attempted: false });
     }
   }
-  if (order) return <div role="status"><p>Заказ №{order.id} создан. {statuses[order.status]}.</p><Link className={styles.primary} href={`/orders/${order.id}`}>Открыть заказ</Link></div>;
+  if (order) return <div role="status"><p>Заказ №{order.id} создан. {orderLabel(order)}.</p><Link className={styles.primary} href={`/orders/${order.id}`}>Открыть заказ</Link></div>;
   return <div className={styles.checkout}>
 
-    <button className={styles.secondary} type="button" disabled={restoring || quoteWrite.busy || unresolved} onClick={() => { void calculate(); }}>{quoteWrite.busy ? "Получаем расчёт…" : quoteCurrent ? "Обновить расчёт" : "Получить расчёт"}</button>
+    {!quoteCurrent && !quoteWrite.error && !storageBlocked && <p role="status">{quoteWrite.busy ? "Получаем расчёт…" : "Рассчитываем стоимость…"}</p>}
+    {!!quoteWrite.error && !quoteCurrent && !unresolved && <button className={styles.secondary} type="button" disabled={quoteWrite.busy} onClick={() => { void calculate(); }}>Повторить расчёт</button>}
     {(storageBlocked || restoredAttempted) && <button className={styles.secondary} type="button" disabled={orderWrite.busy || restoring} onClick={() => setRestoreAttempt(value => value + 1)}>Повторить чтение сохранённого расчёта</button>}
     {notice && <p className={styles.note} role="status">{notice}</p>}
     <WriteError error={quoteWrite.error} unknown={quoteWrite.unknown} />
-    {quoteCurrent && <div className={styles.stack}><h3>{quoteCurrent.value.title}</h3><p>{quoteCurrent.value.description}</p>
-      <ul>{quoteCurrent.value.included.map((item, index) => <li key={index}>{item}</li>)}</ul><Snapshot value={quoteCurrent.value} />
+    {quoteCurrent && <div className={styles.stack}><Snapshot value={quoteCurrent.value} />
       {serviceRevision !== undefined && quoteCurrent.value.service_revision !== serviceRevision && <p className={styles.note}>Редакция услуги изменилась. Показаны исходные условия сохранённого намерения; доступна только проверка или повтор с прежним ключом.</p>}
-      <label className={styles.check}><input type="checkbox" checked={consent === quoteCurrent.value.quote_id} disabled={orderWrite.busy || storageBlocked} onChange={event => setConsent(event.target.checked ? quoteCurrent.value.quote_id : null)} /><span>Я просмотрел состав, срок и итоговую сумму этого расчёта и согласен создать неоплаченный заказ.</span></label>
+      <label className={styles.check}><input type="checkbox" checked={consent === quoteCurrent.value.quote_id} disabled={orderWrite.busy || storageBlocked} onChange={event => setConsent(event.target.checked ? quoteCurrent.value.quote_id : null)} /><span>Я ознакомлен и подтверждаю условия заказа.</span></label>
       <button type="button" className={styles.primary} disabled={consent !== quoteCurrent.value.quote_id || orderWrite.busy || storageBlocked || restoring} onClick={() => { void purchase(); }}>{orderWrite.busy ? "Создаём заказ…" : orderWrite.unknown || restoredAttempted ? "Повторить создание с прежним ключом" : "Создать заказ"}</button>
     </div>}
     <WriteError error={orderWrite.error} unknown={orderWrite.unknown} />
-    {(orderWrite.unknown || quote?.requestKey) && <Link className={styles.secondary} href="/orders">Проверить мои заказы</Link>}
+    {(orderWrite.unknown || restoredAttempted) && <Link className={styles.secondary} href="/orders">Проверить мои заказы</Link>}
   </div>;
 }
 
@@ -174,9 +191,10 @@ export function LiveDiscussion({ serviceId }: { serviceId: string }) {
   return <LiveAccess><DiscussionContent key={serviceId} serviceId={serviceId} /></LiveAccess>;
 }
 function DiscussionContent({ serviceId }: { serviceId: string }) {
+  const router = useRouter();
   const write = useWrite(`discussion:${serviceId}`);
   const [conversation, setConversation] = useState<Conversation | null>(null);
-  return <div>{conversation ? <Link className={styles.primary} href={`/chats/${conversation.id}`}>Открыть обсуждение услуги</Link> : <button className={styles.secondary} type="button" disabled={write.busy} onClick={() => { void write.run(serviceId, (key, signal) => commerceClient.discussion(serviceId, key, signal)).then(result => { if (result?.ok) setConversation(result.value); }); }}>{write.busy ? "Открываем…" : "Обсудить до заказа"}</button>}<WriteError error={write.error} unknown={write.unknown} /></div>;
+  return <div>{conversation ? <Link className={styles.primary} href={`/chats/${conversation.id}`}>Перейти в чат</Link> : <button className={styles.secondary} type="button" disabled={write.busy} onClick={() => { void write.run(serviceId, (key, signal) => commerceClient.discussion(serviceId, key, signal)).then(result => { if (result?.ok) { setConversation(result.value); router.push(`/chats/${result.value.id}`); } }); }}>{write.busy ? "Открываем…" : "Начать чат"}</button>}<WriteError error={write.error} unknown={write.unknown} /></div>;
 }
 
 export function LiveOrders({ initialRole = "all" }: { initialRole?: OrderRole }) { return <LiveAccess><OrdersContent initialRole={initialRole} /></LiveAccess>; }
@@ -186,11 +204,12 @@ function OrdersContent({ initialRole }: { initialRole: OrderRole }) {
   const [cursor, setCursor] = useState<{ role: string; url: string } | null>(null);
   const next = cursor?.role === role ? cursor.url : undefined;
   const load = useCallback((signal: AbortSignal) => commerceClient.orders(role, next, signal), [role, next]);
-  const { data, error, loading, reload } = useLiveResource(`orders:${viewer}:${role}:${next ?? ""}`, load);
+  const { data, error, loading, reload } = useLiveResource(`orders:${viewer}:${role}:${next ?? ""}`, load, 10000);
   const rows = data?.results.filter(order => order.buyer.id === viewer || order.performer.id === viewer);
-  return <Frame title="Мои заказы"><div className={styles.actions}><label className={styles.field}>Показать заказы<select className={styles.select} value={role} onChange={event => setRole(event.target.value as typeof role)}><option value="all">Все мои заказы</option><option value="customer">Как заказчик</option><option value="performer">Как исполнитель</option></select></label><button className={styles.secondary} type="button" onClick={reload}>Обновить</button></div>
+  return <Frame title="Мои заказы" back><div className={styles.orderFilters}><label className={styles.field}>Показать заказы<select className={styles.select} value={role} onChange={event => setRole(event.target.value as typeof role)}><option value="all">Все мои заказы</option><option value="customer">Как заказчик</option><option value="performer">Как исполнитель</option></select></label></div>
 
-    {!data ? <LiveState error={error} loading={loading} retry={reload} /> : <><ul className={styles.list}>{rows?.map(order => <li key={order.id}><Link className={styles.card} href={`/orders/${order.id}`}><div className={styles.row}><h2>{order.title}</h2><span className={styles.badge}>{statuses[order.status]}</span></div><p>№{order.id} · {order.buyer.id === viewer ? `Исполнитель: ${order.performer.name}` : `Заказчик: ${order.buyer.name}`}</p><strong>{money(order.total_amount, order.currency)}</strong></Link></li>)}</ul>{!rows?.length && <p className={styles.empty}>Заказов пока нет.</p>}<Pagination next={data.next} previous={data.previous} select={url => setCursor({ role, url })} /></>}
+    {!data ? <LiveState error={error} loading={loading} retry={reload} /> : <><ul className={styles.list}>{rows?.map(order => <li key={order.id}><Link className={styles.card} href={`/orders/${order.id}`}><div className={styles.row}><h2>{order.title}</h2><span className={styles.badge}>{orderLabel(order)}</span></div><p>№{order.id} · {order.buyer.id === viewer ? `Исполнитель: ${order.performer.name}` : `Заказчик: ${order.buyer.name}`}</p><strong>{money(order.total_amount, order.currency)}</strong></Link></li>)}</ul>{!rows?.length && <p className={styles.empty}>Заказов пока нет.</p>}<Pagination next={data.next} previous={data.previous} select={url => setCursor({ role, url })} /></>}
+    {role === "performer" && <LiveOwnServices />}
   </Frame>;
 }
 function Pagination({ next, previous, select }: { next: string | null; previous: string | null; select: (url: string) => void }) {
@@ -210,7 +229,8 @@ function OrderContent({ id }: { id: string }) {
   const order = data && updated && updated.revision > data.revision ? updated : data;
   if (!order) return <Frame title="Заказ"><LiveState error={error} loading={loading} retry={reload} /></Frame>;
   if (order.buyer.id !== viewer && order.performer.id !== viewer) return <Frame title="Заказ"><p role="alert">Нет доступа к заказу.</p></Frame>;
-  const allowed = allowedOrderActions(order, viewer) as OrderAction[];
+  const allowed = (allowedOrderActions(order, viewer) as OrderAction[])
+    .filter(action => action !== "cancel" || ["unpaid", "declined"].includes(order.payment_status));
   async function change(action: OrderAction, revision: number) {
     if (write.busy || (!write.unknown && !allowed.includes(action))) return;
     setIntent({ action, revision });
@@ -230,12 +250,14 @@ function OrderContent({ id }: { id: string }) {
   }
   return <Frame title={`Заказ №${order.id}`}>
     <article className={styles.orderSheet}>
-      <section><span className={styles.badge}>{statuses[order.status]}</span><h2>{order.title}</h2><p>{order.description}</p>
-        {!!order.included.length && <ul>{order.included.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+      <section className={styles.orderSummary}><span className={styles.badge}>{orderLabel(order)}</span><h2>{order.title}</h2><p>{order.description}</p>
+        {!!order.included.length && <div><h3>Что входит</h3><ul>{order.included.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
         <OrderChat id={order.id} />
       </section>
       <section><h2>Стоимость заказа</h2><Snapshot value={order} />
-        <p className={styles.muted}>Не оплачен</p><button className="page-button-secondary" type="button" disabled>Оплата недоступна</button>
+        <p className={styles.note}>{paymentLabels[order.payment_status]}</p>
+        {order.buyer.id === viewer && order.status === "awaiting_payment" && order.payment_checkout_url &&
+          <a className="page-button" href={order.payment_checkout_url}>{order.payment_status === "unpaid" ? "Оплатить" : "Статус оплаты"}</a>}
         <div className={styles.actions}>{allowed.map(action => <button type="button" className={action === "accept" ? "page-button" : "page-button-secondary"} disabled={write.busy || write.unknown} key={action} onClick={() => { void change(action, order.revision); }}>{actions[action]}</button>)}</div>
         {write.unknown && intent && <button type="button" className="page-button-secondary" disabled={write.busy} onClick={() => { void change(intent.action, intent.revision); }}>Повторить: {actions[intent.action].toLowerCase()}</button>}
         <WriteError error={write.error instanceof ApiError && write.error.status === 409 ? null : write.error} unknown={write.unknown} />
@@ -265,7 +287,7 @@ function ConversationsContent() {
     return { page, rows, services: services?.results ?? [], orders: orders?.results ?? [] };
   }, [cursor, viewer]);
   const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}`, load, 15000);
-  return <Frame title="Сообщения">{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
+  return <Frame title="Сообщения" back>{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
     {!data.rows.length && <p className={styles.empty}>Переписок пока нет.</p>}
     <ul className={styles.list}>{data.rows.map(row => {
       const service = data.services.find(item => item.id === row.service_id);
@@ -273,7 +295,9 @@ function ConversationsContent() {
         && row.participant_ids.includes(item.buyer.id) && row.participant_ids.includes(item.performer.id));
       const price = order?.total_amount ?? (row.kind === "discussion" ? service?.price_amount : undefined);
       return <li key={row.id}><Link className={styles.chatRow} href={`/chats/${row.id}`}>
-        <CampusServiceCover category={service?.category} className={styles.chatCover} />
+        <span className={styles.chatThumbnail} aria-hidden="true">
+          <CampusServiceCover category={service?.category} className={styles.chatCover} />
+        </span>
         <span className={styles.chatRowTitle}><strong>{row.title}</strong><small>{row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги"}</small></span>
         {price && <strong className={styles.chatPrice}>{displayMoney.format(Number(price))}</strong>}
       </Link></li>;
@@ -290,6 +314,25 @@ function ConversationContent({ id }: { id: string }) {
   if (!data.participant_ids.includes(viewer)) return <Frame title="Переписка"><p role="alert">Нет доступа к переписке.</p></Frame>;
   return <MessageStream conversation={data} viewer={viewer} />;
 }
+export function LiveConversationParticipant({ id }: { id: string }) {
+  return <LiveAccess><ConversationParticipant id={id} /></LiveAccess>;
+}
+
+function ConversationParticipant({ id }: { id: string }) {
+  const viewer = useViewer()!;
+  const resource = useLiveResource(`chat-participant:${id}`, async signal => {
+    const conversation = await commerceClient.conversation(id, signal);
+    if (!conversation.participant_ids.includes(viewer) || !conversation.order_id) throw new ApiError(404, null);
+    const order = await currentOrder(conversation.order_id, viewer, signal);
+    if (order.service_id !== conversation.service_id || !conversation.participant_ids.includes(order.buyer.id) ||
+      !conversation.participant_ids.includes(order.performer.id) || order.buyer.id === viewer) throw new ApiError(404, null);
+    return order.buyer.name;
+  });
+  return <Frame title="Профиль заказчика" back>
+    {resource.data ? <section className={styles.panel}><h2>{resource.data}</h2></section> :
+      <LiveState error={resource.error} loading={resource.loading} retry={resource.reload} />}
+  </Frame>;
+}
 function MessageStream({ conversation, viewer }: { conversation: Conversation; viewer: number }) {
   const id = conversation.id;
   const orderId = conversation.order_id;
@@ -301,6 +344,9 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     && conversation.participant_ids.includes(candidate.buyer.id)
     && conversation.participant_ids.includes(candidate.performer.id) ? candidate : undefined;
   const service = serviceResource.data;
+  const performerId = order?.performer.id ?? service?.performer.id;
+  const participantProfile = other && other === performerId && service ? `/profile/${other}`
+    : order?.buyer.id === other && other ? `/chats/${id}/participant` : null;
   const participant = order?.performer.id === other ? order?.performer : order?.buyer.id === other ? order?.buyer : service?.performer.id === other ? service?.performer : undefined;
   const price = orderId ? order?.total_amount : service?.price_amount;
   const history = useRef<{ rows: Message[]; anchor?: string }>({ rows: [] });
@@ -337,6 +383,20 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     };
   }, []);
   const rows = data ? mergeMessages(data, sent, id, viewer) : [];
+  const orderNotices = order ? [
+    { time: order.created_at, label: "Заказ создан" },
+    ...(order.accepted_at ? [{ time: order.accepted_at, label: "Исполнитель принял заказ" }] : []),
+    ...(order.closed_at && (order.status === "cancelled" || order.status === "declined")
+      ? [{ time: order.closed_at, label: statuses[order.status] }] : []),
+  ].sort((a, b) => Date.parse(a.time) - Date.parse(b.time)) : [];
+  const timeline = rows.flatMap(message => {
+    const earlier: { time: string; label: string }[] = [];
+    while (orderNotices[0] && Date.parse(orderNotices[0].time) <= Date.parse(message.created_at)) {
+      earlier.push(orderNotices.shift()!);
+    }
+    return [...earlier, { message }];
+  });
+  const messages = [...timeline, ...orderNotices];
   const lastSequence = rows.at(-1)?.sequence;
   useLayoutEffect(() => {
     const viewport = stream.current;
@@ -359,8 +419,9 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     <header className={styles.chatHeader}>
       <Link href="/chats" className={styles.chatBack} aria-label="К списку чатов"><Icon name="arrow" /></Link>
       <span className={styles.chatAvatar} aria-hidden="true">{participant?.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("") || <Icon name="user" />}</span>
-      <div className={styles.chatHeaderText}><h1>{participant?.name || "Переписка"}</h1>
-        <Link href={orderId ? `/orders/${orderId}` : `/service/${conversation.service_id}`}>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</Link>
+      <div className={styles.chatHeaderText}><h1>{participantProfile && participant ? <Link href={participantProfile}>{participant.name}</Link> : participant?.name || "Переписка"}</h1>
+        {service ? <Link href={`/service/${service.id}`}>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</Link>
+          : <p>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</p>}
       </div>
     </header>
     <div className={styles.chatScroll} ref={stream} onScroll={event => {
@@ -368,9 +429,14 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
       following.current = target.scrollHeight - target.clientHeight - target.scrollTop < 80;
     }}>
       {!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
-        {order && <div className={styles.chatNotice} role="status"><Link href={`/orders/${order.id}`}>Заказ №{order.id} · {statuses[order.status]}</Link><br />{order.title} · {displayMoney.format(Number(order.total_amount))} · {order.duration_days} дн.</div>}
         <ol className={styles.chatMessages} aria-label="Сообщения" aria-live="polite">
-          {rows.map(message => {
+          {messages.map(item => {
+            if (!("message" in item)) return order && <li key={`order:${order.id}:${item.label}`} className={styles.chatNotice}>
+              <Link href={`/orders/${order.id}`}>Заказ №{order.id} · {item.label}</Link>
+              <p>{order.title} · {displayMoney.format(Number(order.total_amount))} · {order.duration_days} дн.</p>
+              <time dateTime={item.time}>{shortTime.format(new Date(item.time))}</time>
+            </li>;
+            const { message } = item;
             const mine = message.sender_id === viewer;
             const held = message.status === "held";
             return <li key={message.id} className={mine ? styles.chatMine : styles.chatOther}>
@@ -389,7 +455,11 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
       {attachmentHelp && <p className={styles.muted} role="status">Вложения в чате пока недоступны.</p>}
       <div className={styles.composerRow}>
         <button type="button" className="page-button-secondary" aria-label="Прикрепить файл" aria-expanded={attachmentHelp} onClick={() => setAttachmentHelp(value => !value)}><Icon name="paperclip" /></button>
-        <textarea className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={write.busy || write.unknown} onChange={event => setText(event.target.value)} />
+        <textarea className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={write.busy || write.unknown} onChange={event => setText(event.target.value)} onKeyDown={event => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          if (!event.repeat) event.currentTarget.form?.requestSubmit();
+        }} />
         <button className="page-button" type="submit" disabled={!data || !text.trim() || write.busy} aria-label={write.unknown ? "Повторить отправку" : "Отправить"}><Icon name="arrow" /></button>
       </div>
       <WriteError error={write.error} unknown={write.unknown} />
@@ -403,7 +473,7 @@ function HeldAppeal({ message }: { message: Message }) {
 function AppealForm({ message }: { message: Message }) {
   const id = message.security_case_id!;
   const load = useCallback((signal: AbortSignal) => commerceClient.securityCase(id, signal), [id]);
-  const { data, error, loading, reload } = useLiveResource(`security-appeal:${id}`, load);
+  const { data, error, loading, reload } = useLiveResource(`security-appeal:${id}`, load, 15000);
   const [reason, setReason] = useState("");
   const [result, setResult] = useState<typeof data>(undefined);
   const write = useWrite(`security-appeal:${id}`);
@@ -415,5 +485,5 @@ function AppealForm({ message }: { message: Message }) {
     await commerceClient.appeal(id, value.revision, key, reason, signal);
     try { return await commerceClient.securityCase(id, signal); }
     catch { throw new Error("Обжалование сохранено, но его текущее состояние ещё не проверено."); }
-  }).then(response => { if (response?.ok) setResult(response.value); }); }}><label className={styles.field}>Причина обжалования<textarea className={styles.textarea} value={reason} maxLength={2000} disabled={write.busy || write.unknown} onChange={event => setReason(event.target.value)} /></label><button className={styles.secondary} type="submit" disabled={!reason.trim() || write.busy}>{write.unknown ? "Повторить обжалование с прежним ключом" : "Отправить обжалование"}</button><WriteError error={write.error} unknown={write.unknown} /><button className={styles.secondary} type="button" disabled={write.busy} onClick={reload}>Обновить состояние случая</button></form>;
+  }).then(response => { if (response?.ok) setResult(response.value); }); }}><label className={styles.field}>Причина обжалования<textarea className={styles.textarea} value={reason} maxLength={2000} disabled={write.busy || write.unknown} onChange={event => setReason(event.target.value)} /></label><button className={styles.secondary} type="submit" disabled={!reason.trim() || write.busy}>{write.unknown ? "Повторить обжалование с прежним ключом" : "Отправить обжалование"}</button><WriteError error={write.error} unknown={write.unknown} /></form>;
 }

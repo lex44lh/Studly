@@ -4,6 +4,7 @@ import { demoMode } from "@/lib/data-mode";
 import styles from "../information.module.css";
 import { getApprovedLegalPublication, getLegalDocumentIndex } from "./publication";
 import { legalPreviewEnabled } from "./preview";
+import { OperatorDetails } from "./OperatorDetails";
 
 const registeredOperator = {
   name: "ИП Пихельсон Александр Дмитриевич",
@@ -32,9 +33,7 @@ export default function RulesPage() {
             <Icon name="arrow" />
           </Link>
         ))}
-      </nav>
-      <section id="operator" className={`page-section page-panel ${styles.document}`} aria-labelledby="operator-title">
-        <h2 id="operator-title">Контакты и реквизиты</h2>
+        <OperatorDetails>
         {operator ? <div>
           <p><strong>{operator.name}</strong></p>
           <dl>
@@ -45,7 +44,8 @@ export default function RulesPage() {
             {approvedOperator?.email && <><dt>Электронная почта</dt><dd><a href={`mailto:${approvedOperator.email}`}>{approvedOperator.email}</a></dd></>}
           </dl>
         </div> : <p className="page-muted">Реквизиты для публичного сайта.</p>}
-      </section>
+        </OperatorDetails>
+      </nav>
     </div>
   );
 }

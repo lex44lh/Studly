@@ -4,7 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { subjects } from "@/lib/catalog/taxonomy";
-import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
+import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import BackButton from "@/components/BackButton";
 import { PageHeading } from "@/components/studly/PageHeading";
 import { accountClient, type PortfolioExample } from "@/lib/api/account";
@@ -30,7 +30,7 @@ async function allExamples(signal: AbortSignal) {
   return examples;
 }
 
-export function EditorForm({ initial, examples, reload, ownerId }: { initial?: OwnService; examples: PortfolioExample[]; reload: () => void; ownerId: number }) {
+export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: { initial?: OwnService; examples: PortfolioExample[]; reload: () => void; ownerId: number; seller?: string }) {
   const router = useRouter();
   const [identity] = useState(() => captureIdentity(ownerId));
   const [service, setService] = useState(initial);
@@ -94,11 +94,11 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
     {service?.status === "published" && <p className={styles.note}>После сохранения изменений опубликованная услуга повторно проходит модерацию.</p>}
     <fieldset className={styles.stack} disabled={busy || conflict || uncertain} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
       <label className={styles.field}>Название услуги<input className={styles.input} value={form.title} maxLength={200} onChange={event => patch({ title: event.target.value })} /></label>
-      <label className={styles.field}>Предмет<select className={styles.select} value={form.category} onChange={event => patch({ category: event.target.value })}>
+      <div className={styles.field}><label htmlFor="live-service-subject">Предмет</label><select id="live-service-subject" className={styles.select} value={form.category} onChange={event => patch({ category: event.target.value })}>
         <option value="">Выберите предмет</option>
         {legacySubject && <option value={form.category}>{form.category} · прежняя категория</option>}
         {subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
-      </select></label>
+      </select></div>
       <label className={styles.field}>Описание<textarea className={styles.textarea} value={form.description} maxLength={10000} onChange={event => patch({ description: event.target.value })} /></label>
       <label className={styles.field}>Что входит в услугу<textarea className={styles.textarea} value={form.included} placeholder="Каждый пункт с новой строки" onChange={event => patch({ included: event.target.value })} /></label>
       <div className={styles.two}><label className={styles.field}>Цена, ₽<input className={styles.input} inputMode="decimal" value={form.price} onChange={event => patch({ price: event.target.value })} /></label>
@@ -118,7 +118,7 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
     {validation && <p className={styles.error} role="alert">{validation}</p>}
     {error !== undefined && <div role="alert" className={styles.error}><p>{apiErrorMessage(error)}</p>{error instanceof ApiError && error.status === 400 && <p>Проверьте обязательные поля, примеры работ и одобрение профиля. Правила подачи проверяет сервер.</p>}
       {uncertain && <><p>Результат операции неизвестен. Новые правки приостановлены. Повтор отправит исходные данные с прежним ключом; автоматического повтора нет.</p>
-        <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/profile?role=performer">Проверить мои серверные услуги</Link></>}
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/orders?role=performer">Проверить мои объявления</Link></>}
       {conflict && <p>Серверная версия изменилась. Сохраните нужный текст отдельно и загрузите актуальную версию перед повторным действием.</p>}</div>}
     {notice && <p className={styles.note} role="status">{notice}</p>}
     <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => preview.current?.showModal()} aria-haspopup="dialog" aria-controls="live-composer-preview">Предпросмотр</button>
@@ -126,16 +126,14 @@ export function EditorForm({ initial, examples, reload, ownerId }: { initial?: O
       {conflict && <button type="button" className={styles.secondary} disabled={busy || uncertain} onClick={reload}>Загрузить актуальный черновик</button>}</div>
     {dirty && <p className={styles.small}>Есть несохранённые изменения.</p>}
   </section><aside className={styles.stack}><section className={styles.panel}><h2>Отправка на проверку</h2>
-    <p className={styles.muted}>Заполните услугу и выберите пример из портфолио. Для отправки нужен одобренный профиль исполнителя.</p>
-    <button type="button" className={styles.primary} disabled={busy || conflict || uncertain || dirty || !canSubmit} onClick={() => void mutate(true)}>Отправить на модерацию</button>
+    <p className={styles.muted}>Выберите работу из портфолио и сохраните черновик. Для подачи нужен одобренный профиль.</p>
+    <div className={styles.actions}><button type="button" className={styles.primary} disabled={busy || conflict || uncertain || dirty || !canSubmit} onClick={() => void mutate(true)}>Отправить на модерацию</button></div>
   </section></aside>
     <dialog ref={preview} id="live-composer-preview" className={styles.previewDialog} aria-labelledby="live-preview-title">
       <div className={styles.previewHeading}><h2 id="live-preview-title">Предпросмотр услуги</h2><button className="page-button-secondary" type="button" onClick={() => preview.current?.close()}>Закрыть</button></div>
-      <CampusServiceCover category={form.category} className={styles.previewCover} />
-      <h3>{form.title || "Название услуги"}</h3>
-      <p className={styles.result}>{form.description}</p>
-      {form.included.trim() && <ul>{form.included.split("\n").filter(line => line.trim()).map((line, index) => <li key={index}>{line}</li>)}</ul>}
-      <p>{form.price || "—"} ₽ · {form.days || "—"} дн.</p>
+      <CampusServiceCard preview category={form.category} title={form.title.trim() || "Название услуги"}
+        seller={seller} description={form.description.trim()} price={form.price.trim() ? `${form.price.trim()} ₽` : "Цена не указана"}
+        duration={form.days.trim() ? `${form.days.trim()} дн.` : undefined} />
     </dialog>
   </div>;
 }
@@ -154,7 +152,7 @@ function EditorSource({ id }: { id: string | null }) {
           <Link className={styles.primary} href="/register/roles">Открыть регистрацию</Link>}
     </section>;
   }
-  return <EditorForm ownerId={resource.data.account.id} initial={resource.data.service} examples={resource.data.examples} reload={resource.reload} />;
+  return <EditorForm ownerId={resource.data.account.id} seller={resource.data.account.registration.profile.display_name} initial={resource.data.service} examples={resource.data.examples} reload={resource.reload} />;
 }
 function EditorQuery() {
   const parameters = useSearchParams();
@@ -162,7 +160,7 @@ function EditorQuery() {
   return <LiveAccess><EditorSource key={id ?? "new"} id={id} /></LiveAccess>;
 }
 export default function LiveServiceEditor() {
-  return <div className={styles.page}><BackButton /><PageHeading title="Мои услуги">Серверный черновик → модерация → публикация.</PageHeading>
+  return <div className={styles.page}><BackButton /><PageHeading title="Объявление" />
     <Suspense fallback={<LiveState loading />}><EditorQuery /></Suspense>
   </div>;
 }

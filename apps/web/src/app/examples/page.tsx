@@ -1,3 +1,5 @@
+import { demoMode } from "@/lib/data-mode";
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ServiceExamples } from "@/components/catalog/ServiceExamples";
@@ -8,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function ServiceExamplesPage({ searchParams }: { searchParams: Promise<{ subject?: string | string[] }> }) {
+  if (!demoMode) redirect("/search");
   const { subject } = await searchParams;
   const initialSubject = typeof subject === "string" ? subject : "";
   return (

@@ -113,7 +113,7 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
     if (name === '@/lib/api/client') return { ApiError, requestKey: () => uuid };
     if (name === '@/lib/data-mode') return { djangoAdminUiEnabled, telegramRegistrationEnabled };
     if (name === './useAccountWriter') return { useAccountWriter: reload => { state.reload = reload; return commands; } };
-    if (name === '@/features/live-services/LiveOwnServices') return { __esModule: true, default: () => null };
+    if (name === './ProfileLocationFields') return { ProfileLocationFields: () => null };
     return require(name);
   }, moduleValue, moduleValue.exports);
   const components = moduleValue.exports;
@@ -152,7 +152,7 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
 test('L2: dirty profile blocks portfolio add/edit/delete and moderation, including an already captured sibling writer', async () => {
   const h = harness(); await h.ready(); const capturedWriter = h.writer();
   h.edit('live-account-name', 'Unsaved own text'); const related = h.writer();
-  assert.equal(related.blocked, true); assert.match(textContent(h.state.tree), /Сначала сохраните/);
+  assert.equal(related.blocked, true); assert.match(textContent(h.state.tree), /Сохраните изменения профиля/);
   for (const operation of ['add', 'edit', 'delete', 'submit']) {
     const write = signal => operation === 'submit' ? h.accountClient.submit({ revision: 4 }, signal)
       : operation === 'add' ? h.accountClient.addExample({ title: 'New' }, { revision: 4 }, signal)

@@ -1,5 +1,6 @@
+import { demoMode } from "@/lib/data-mode";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { examplePrice, serviceExamples } from "@/components/catalog/service-examples";
 import { ServiceDetail } from "@/components/catalog/ServiceDetail";
 
@@ -13,6 +14,7 @@ export function generateStaticParams() {
 }
 
 export default async function ServiceExamplePage({ params }: { params: Promise<{ id: string }> }) {
+  if (!demoMode) redirect("/search");
   const { id } = await params;
   const example = serviceExamples.find(item => item.id === id);
   if (!example) notFound();

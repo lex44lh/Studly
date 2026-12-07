@@ -10,5 +10,5 @@ export default function LiveFavoriteFeedback() {
   if (demoMode) return null;
   if (state.status === "anonymous") return <p className="catalog-notice">Войдите через Telegram, чтобы сохранять услуги в избранное.</p>;
   return error ? <div className="catalog-notice" role="alert"><p>Избранное: {apiErrorMessage(error)}</p>
-    <button type="button" className="reset-btn" onClick={refresh}>Обновить избранное</button></div> : null;
+    <button type="button" className="reset-btn" onClick={refresh}>Повторить загрузку</button></div> : null;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useDemoCatalog } from "@/features/demo-workspace/catalog";
 import { demoMode, money } from "@/lib/api/catalog";
@@ -11,7 +11,7 @@ import { ApiError, apiErrorMessage, pagePath } from "@/lib/api/client";
 import BrandMark from "@/components/BrandMark";
 import { useApiResource } from "@/components/catalog/ApiState";
 import { SearchFilters } from "@/components/catalog/SearchFilters";
-import { ServiceExamples } from "@/components/catalog/ServiceExamples";
+import { subjects } from "@/lib/catalog/taxonomy";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { Icon } from "@/components/studly/Icon";
 import { Button, StatusPanel } from "@/components/studly/primitives";
@@ -32,7 +32,7 @@ function filtersAreActive({ category, minPrice, maxPrice, duration, rating47, so
 
 function filterFields(values: FilterValues, update: (changes: Partial<CatalogFilters>) => void) {
   return {
-    values, isDemo: demoMode,
+    values,
     onMinPrice: (minPrice: string) => update({ minPrice }),
     onMaxPrice: (maxPrice: string) => update({ maxPrice }),
     onDuration: (duration: CatalogFilters["duration"]) => update({ duration }),
@@ -58,7 +58,6 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
   const [draftFilters, setDraftFilters] = useState<CatalogFilters | null>(null);
   const { category, minPrice, maxPrice, duration, rating47, sort } = filters;
   const filterDialog = useRef<HTMLDialogElement>(null);
-  const desktopFilters = useRef<HTMLElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState({ search: "", query: "" });
   const values = useMemo(() => ({ ...filters, query }), [filters, query]);
@@ -75,23 +74,9 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
     duration: `${service.duration_days} дн.`, durationDays: service.duration_days, included: service.included, isDemo: service.is_demo,
   })), [data, services]);
 
-  const hasActiveFilters = filtersAreActive(filters);
   const dialogFilters = draftFilters ?? filters;
   const dialogPriceError = validatePriceRange(dialogFilters.minPrice, dialogFilters.maxPrice).error;
   const filteredServices = useMemo(() => demoMode ? filterSearchServices(sourceServices, values, true) : sourceServices, [sourceServices, values]);
-
-  // A modal must never leave the desktop page inert after a viewport change.
-  useEffect(() => {
-    const desktop = window.matchMedia("(min-width: 701px)");
-    const closeOnDesktop = () => {
-      if (desktop.matches && filterDialog.current?.open) {
-        filterDialog.current.close();
-        desktopFilters.current?.focus();
-      }
-    };
-    desktop.addEventListener("change", closeOnDesktop);
-    return () => desktop.removeEventListener("change", closeOnDesktop);
-  }, []);
 
   const updateQuery = (value: string) => {
     setQuery(value);
@@ -114,7 +99,6 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
   return (
     <>
       {!compact && <section className="intro" aria-labelledby="search-title">
-        <p className="eyebrow">Свои люди. Нужные навыки.</p>
         <h1 className="intro-title" id="search-title">Найди своего<br /><span>исполнителя.</span></h1>
         <p className="intro-copy">От учёбы до творчества — нужная помощь рядом.</p>
         <div className="intro-art" aria-hidden="true"><BrandMark size={120} /></div>
@@ -129,26 +113,26 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         <Button type="submit" className="search-submit" aria-label="Найти услуги"><span className="button-label">Найти</span><Icon name="arrow" /></Button>
       </form>
 
-      <nav className="category-list" aria-label="Категории услуг">
+      {demoMode ? <nav className="category-list" aria-label="Категории услуг">
         <button className="category-chip" type="button" aria-pressed={!category} onClick={() => updateFilters({ category: "" })}><Icon name="grid" />Все услуги</button>
-        {demoMode ? categories.map(item => (
+        {categories.map(item => (
           <button key={item} className="category-chip" type="button" aria-pressed={category === item} onClick={() => updateFilters({ category: item })}>{item}</button>
-        )) : <label className="filter-note" htmlFor="live-category">Категория <input className="sort-select" id="live-category" type="text" maxLength={100} value={category} placeholder="Название категории" onChange={event => updateFilters({ category: event.target.value })} /></label>}
-      </nav>
+        ))}
+      </nav> : <div className="live-subject-picker"><label htmlFor="live-category">Предмет</label>
+        <select id="live-category" value={category} onChange={event => updateFilters({ category: event.target.value })}>
+          <option value="">Все предметы</option>
+          {category && !subjects.some(subject => subject === category) && <option value={category}>{category}</option>}
+          {subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+        </select>
+      </div>}
 
-      <div className="catalog-layout">
-        <aside className="filters-panel" aria-label="Фильтры услуг" ref={desktopFilters} tabIndex={-1}>
-          <div className="filter-head">Фильтры<button type="button" className="reset-btn" disabled={!hasActiveFilters} onClick={resetFilters}>Сбросить</button></div>
-          <SearchFilters {...filterFields(values, updateFilters)} />
-          <p className="filter-note">{demoMode ? "Демонстрационные предложения. Имена и данные вымышлены." : "Поиск, категория, цена, срок и сортировка применяются сервером ко всему каталогу."}</p>
-        </aside>
-
+      <div className="catalog-layout catalog-layout--collapsed">
         <section className="results" aria-labelledby="results-title" aria-busy={!demoMode && !data && !error}>
           <div className="results-toolbar">
             <div>
               <h2 className="results-title" id="results-title">Услуги</h2>
               <span className="results-count" aria-live="polite">
-                {demoMode ? `Найдено: ${filteredServices.length}` : data ? `Показано: ${filteredServices.length} на этой странице · Всего: ${data.count}` : error ? "Не удалось загрузить услуги" : "Загрузка…"}
+                {demoMode ? `Найдено: ${filteredServices.length}` : data ? `Всего: ${data.count}` : error ? "Не удалось загрузить услуги" : "Загрузка…"}
               </span>
             </div>
             <div className="toolbar-actions">
@@ -156,19 +140,18 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
               <label className="sr-only" htmlFor="search-sort">Сортировка услуг</label>
               <select className="sort-select" id="search-sort" value={sort} onChange={event => updateFilters({ sort: event.target.value as SortOption })}>
                 <option value="relevance">{demoMode ? "По релевантности" : "По порядку"}</option><option value="priceAsc">Сначала дешевле</option>
-                <option value="priceDesc">Сначала дороже</option><option value="rating" disabled={!demoMode}>По рейтингу</option>
+                <option value="priceDesc">Сначала дороже</option><option value="rating">По рейтингу</option>
                 <option value="duration">Сначала быстрее</option>
               </select>
             </div>
           </div>
 
-          {!demoMode && <p className="catalog-notice">Фильтры применяются ко всему каталогу. Рейтинг пока недоступен.</p>}
           {!demoMode && <LiveFavoriteFeedback />}
           <div className="active-filters">
             {category && <button type="button" onClick={() => updateFilters({ category: "" })} aria-label={`Убрать категорию ${category}`}>{category}<Icon name="close" /></button>}
             {!priceError && (minPrice || maxPrice) && <button type="button" onClick={() => updateFilters({ minPrice: "", maxPrice: "" })}>Цена: {minPrice || "0"}–{maxPrice || "∞"} ₽<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
             {duration !== "any" && <button type="button" onClick={() => updateFilters({ duration: "any" })}>До {duration} {duration === "1" ? "дня" : "дней"}<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
-            {rating47 && <button type="button" onClick={() => updateFilters({ rating47: false })}>Рейтинг 4,7+<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
+            {demoMode && rating47 && <button type="button" onClick={() => updateFilters({ rating47: false })}>Рейтинг 4,7+<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
           </div>
 
           {priceError ? <StatusPanel kind="empty" title="Проверьте диапазон цены"><p>{priceError}</p></StatusPanel> : !demoMode && !data ? error ? (
@@ -198,11 +181,6 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         </section>
       </div>
 
-      {!demoMode && !compact && <section className="page-section" aria-labelledby="catalog-examples">
-        <div className="page-section-title"><h2 id="catalog-examples">Примеры услуг</h2></div>
-        <ServiceExamples />
-      </section>}
-
       <dialog className="filter-dialog" id="search-filter-dialog" ref={filterDialog} aria-labelledby="search-filter-title"
         onClose={event => { if (!event.currentTarget.open) setDraftFilters(null); }}>
         <form className="filter-form" onSubmit={event => {
@@ -213,7 +191,6 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         }}>
           <div className="filter-dialog-head"><h2 id="search-filter-title">Фильтры</h2><button type="button" className="icon-btn" aria-label="Закрыть фильтры" onClick={() => filterDialog.current?.close()}><Icon name="close" /></button></div>
           <SearchFilters {...filterFields({ ...dialogFilters, query }, updateDraftFilters)} />
-          {!demoMode && <p className="filter-note">Цена и срок применяются сервером ко всему каталогу.</p>}
           <div className="dialog-actions">
             <Button type="button" variant="secondary" onClick={() => setDraftFilters(defaultFilters)} disabled={!filtersAreActive(dialogFilters)}>Сбросить</Button>
             <Button type="submit" className="filter-apply" disabled={Boolean(dialogPriceError)}>Показать услуги</Button>
@@ -227,7 +204,8 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
 function SearchWithQuery({ initialCategory, compact }: { initialCategory?: string; compact?: boolean }) {
   const searchParams = useSearchParams();
   const query = searchParams.get("q") ?? "";
-  return <SearchContent key={`${query}:${initialCategory ?? ""}`} initialQuery={query} initialCategory={initialCategory} compact={compact} />;
+  const category = initialCategory ?? searchParams.get("subject") ?? "";
+  return <SearchContent key={`${query}:${category}`} initialQuery={query} initialCategory={category} compact={compact} />;
 }
 
 export default function SearchPage({ initialCategory, compact }: { initialCategory?: string; compact?: boolean }) {

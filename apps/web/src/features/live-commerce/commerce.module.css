@@ -13,12 +13,8 @@
 .orderSheet>section{min-width:0;padding:24px}.orderSheet>section+section{border-inline-start:1px solid var(--line)}
 .orderSheet h2{margin:8px 0 16px;font-size:21px}
 
-.chatRow{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.chatRow{display:grid;grid-template-columns:64px minmax(0,1fr) auto;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
 .chatRow:hover{border-color:var(--accent-ink)}
-.chatCover:global(.service-card){width:58px;height:58px;border-radius:10px;overflow:hidden;box-shadow:none}
-.chatCover :global(.service-cover){height:100%;padding:0}
-.chatCover :global(.cover-label){display:none}
-.chatCover :global(.service-cover .cover-symbol){inset:50% auto auto 50%;font-size:23px;transform:translate(-50%,-50%);white-space:nowrap;line-height:1}
 .chatRowTitle{display:grid;gap:3px;min-width:0}
 .chatRowTitle>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatRowTitle small{color:var(--muted)}
@@ -56,3 +52,32 @@
   .chatHeader{padding-top:max(12px,env(safe-area-inset-top))}
   :global(body):has(.chatScreen){overflow:hidden}
 }
+
+.orderFilters { display: flex; margin-block: 0 22px; }
+.orderFilters select { min-height: 44px; }
+.orderSheet .orderSummary { display: grid; justify-items: start; align-content: start; gap: 12px; }
+.orderSummary :is(h2,h3,p,ul) { margin: 0; }
+.orderSummary ul { padding-inline-start: 20px; }
+.chatThumbnail {
+  display: block;
+  inline-size: 64px;
+  block-size: 27px;
+  overflow: hidden;
+  border-radius: 6px;
+  flex: none;
+
+}
+.chatThumbnail > .chatCover:global(.service-card) {
+  inline-size: 320px;
+  block-size: 135px;
+  max-inline-size: none;
+  min-inline-size: 0;
+  min-block-size: 0;
+  transform: scale(.2);
+  transform-origin: top left;
+}
+.chatThumbnail .chatCover :global(.service-cover) { height: 100%; }
+.chatMessages > .chatNotice { justify-self: center; }
+.chatMessages > .chatNotice time { display: block; margin-top: 4px; font-size: .75rem; }
+.chatHeaderText h1 a { color: inherit; }
+.chatHeaderText a:hover { text-decoration: underline; }
