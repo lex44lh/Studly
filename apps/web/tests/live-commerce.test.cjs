@@ -167,7 +167,8 @@ function uiHarness(apiOverrides = {}) {
     setTimeout(run) { scheduledQuotes.add(run); return run; },
     clearTimeout(run) { scheduledQuotes.delete(run); },
   };
-  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback,
+  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback, useId: () => "fixture-review",
+    useMemo: callback => callback(), useSyncExternalStore: (_subscribe, _get, getServer) => getServer(),
     useState(initial) { const frame = current, i = frame.cursor++; if (!(i in frame.slots)) frame.slots[i] = typeof initial === 'function' ? initial() : initial; return [frame.slots[i], value => { const next = typeof value === 'function' ? value(frame.slots[i]) : value; if (!Object.is(next, frame.slots[i])) { frame.slots[i] = next; dirty = true; } }]; },
     useRef(initial) { const frame = current, i = frame.cursor++; return frame.slots[i] ??= { current: initial }; },
     useEffect(effect, deps) { const frame = current, i = frame.cursor++, previous = frame.dependencies.get(i); if (!previous || !deps || deps.some((x, n) => !Object.is(x, previous.deps[n]))) effects.push(() => { previous?.cleanup?.(); frame.dependencies.set(i, { deps, cleanup: effect() }); }); },
@@ -289,6 +290,26 @@ test('checkout links use the order-specific Django path and only appear for the 
   h.auth.state = { status: 'authenticated', user: { id: 7 } };
   h.rerender();
   assert.doesNotMatch(h.html(), /payment\/checkout/);
+});
+test('a completed purchase card requires the server close time, matching service and participant', () => {
+  const completed = { ...order(), status: 'completed', payment_status: 'paid',
+    closed_at: '2026-10-27T10:00:00Z', available_actions: [] };
+  assert.equal(api.readOrder(completed).status, 'completed');
+  assert.throws(() => api.readOrder({ ...completed, closed_at: null }), error => error.status === 502);
+  freshStorage(); const h = uiHarness();
+  h.resources.set('order:12', completed);
+  let tree = h.mount('LiveOrderDetail', { id: '12', serviceId: '42' });
+  assert.match(h.html(), /Выполнено/);
+  assert.match(h.html(), /Завершён/);
+  assert.equal(button(tree, 'Опубликовать').props.disabled, true);
+  assert.equal(button(tree, 'Открыть спор').props.type, 'button');
+  tree = h.mount('LiveOrderDetail', { id: '12', serviceId: '43' });
+  assert.doesNotMatch(h.html(), /Сохранённые условия/);
+  assert.equal(button(tree, 'Опубликовать'), undefined);
+  h.auth.state = { status: 'authenticated', user: { id: 8 } };
+  h.mount('LiveOrderDetail', { id: '12', serviceId: '42' });
+  assert.match(h.html(), /Нет доступа/);
+  assert.doesNotMatch(h.html(), /Сохранённые условия/);
 });
 test('orders role selector reflects the route-supplied role and never infers participant identity from it', () => {
   for (const role of ['customer', 'performer', 'all']) {

@@ -49,7 +49,8 @@ function harness(actor = 701) {
     setTimeout(run) { scheduledQuotes.add(run); return run; },
     clearTimeout(run) { scheduledQuotes.delete(run); },
   };
-  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback,
+  const hooks = { ...React, useLayoutEffect() {}, useEffectEvent: callback => callback, useId: () => "fixture-review",
+    useMemo: callback => callback(), useSyncExternalStore: (_subscribe, _get, getServer) => getServer(),
     useState(initial) { const owner = frame, index = owner.cursor++; if (!(index in owner.values)) owner.values[index] = typeof initial === 'function' ? initial() : initial; return [owner.values[index], value => { const next = typeof value === 'function' ? value(owner.values[index]) : value; if (!Object.is(next, owner.values[index])) { owner.values[index] = next; dirty = true; } }]; },
     useRef(initial) { const index = frame.cursor++; return frame.values[index] ??= { current: initial }; },
     useCallback(fn) { return fn; },

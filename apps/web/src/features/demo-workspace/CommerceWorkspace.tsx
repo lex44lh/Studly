@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import BackButton from "@/components/BackButton";
 import { Icon } from "@/components/studly/Icon";
+import { CompletedService } from "@/features/live-commerce/CompletedService";
 import { useDemoWorkspace } from "./Provider";
 import { parsePrice, quoteMoney } from "./domain";
 import { AssetPreview } from "./ui";
@@ -61,24 +62,27 @@ export function OrderList() {
   const orders = state.orders.filter(order => performer ? order.performerId === account.id : order.customerId === account.id).slice().sort((a, b) => b.createdAt - a.createdAt);
   return <div className={styles.page}><BackButton /><Heading title={performer ? "Заказы у меня" : "Мои заказы"}>{performer ? "Задачи, в которых Вы указаны исполнителем." : "Условия, переписка и ход работы по Вашим демо-заказам."}</Heading><Feedback />
     <p className={styles.note}>Активный режим: {performer ? "исполнитель" : "заказчик"}. <Link href="/profile">Изменить режим в кабинете</Link>. Все суммы и платежи здесь — локальная симуляция.</p>
-    {orders.length ? <ul className={styles.list}>{orders.map(order => <li key={order.id}><Link href={`/orders/${order.id}`} className={styles.card}><div className={styles.row}><div><h2>{order.serviceTitle}</h2><p>{performer ? `Заказчик: ${order.customerName}` : `Исполнитель: ${order.performerName}`}</p></div><strong>{rubles(order.money.total)}</strong></div><div className={styles.row}><span className={styles.badge}>{statusLabels[order.status]}</span><time className={styles.date}>{date(order.createdAt)}</time></div></Link></li>)}</ul> : <section className={`${styles.panel} ${styles.empty}`}><h2>Заказов пока нет</h2><p className={styles.muted}>{performer ? "Здесь появятся заказы на Ваши услуги. Публикация доступна после модерации." : "Выберите услугу и пройдите явно обозначенную симуляцию оформления."}</p><Link href={performer ? "/create-service" : "/search"} className={styles.secondary}>{performer ? "Мои услуги" : "Открыть каталог"}</Link></section>}
+    {orders.length ? <ul className={styles.list}>{orders.map(order => <li key={order.id}><Link href={order.status === "COMPLETED" ? `/service/${order.serviceId}?order=${order.id}` : `/orders/${order.id}`} className={styles.card}><div className={styles.row}><div><h2>{order.serviceTitle}</h2><p>{performer ? `Заказчик: ${order.customerName}` : `Исполнитель: ${order.performerName}`}</p></div><strong>{rubles(order.money.total)}</strong></div><div className={styles.row}><span className={styles.badge}>{statusLabels[order.status]}</span><time className={styles.date}>{date(order.createdAt)}</time></div></Link></li>)}</ul> : <section className={`${styles.panel} ${styles.empty}`}><h2>Заказов пока нет</h2><p className={styles.muted}>{performer ? "Здесь появятся заказы на Ваши услуги. Публикация доступна после модерации." : "Выберите услугу и пройдите явно обозначенную симуляцию оформления."}</p><Link href={performer ? "/create-service" : "/search"} className={styles.secondary}>{performer ? "Мои услуги" : "Открыть каталог"}</Link></section>}
   </div>;
 }
 
-export function OrderDetail({ id }: { id: string }) { return <OrderDetailBody key={id} id={id} />; }
+export function OrderDetail({ id, serviceId }: { id: string; serviceId?: string }) {
+  return <OrderDetailBody key={id} id={id} serviceId={serviceId} />;
+}
 
-function OrderDetailBody({ id }: { id: string }) {
+function OrderDetailBody({ id, serviceId }: { id: string; serviceId?: string }) {
   const { state, ready, run, busy } = useDemoWorkspace();
   const [asOther, setAsOther] = useState(false);
   const [result, setResult] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [rating, setRating] = useState(0);
-  const [review, setReview] = useState("");
   if (!ready || !state?.account) return <Unavailable />;
   const account = state.account;
   const order = state.orders.find(item => item.id === id);
   if (!order) return <Missing title="Заказ не найден" text="В локальном демо-кампусе нет такого заказа." />;
   if (![order.customerId, order.performerId].includes(account.id)) return <Missing title="Нет доступа к заказу" text="Этот заказ принадлежит другим демо-участникам." />;
+  if (serviceId !== undefined && (String(order.serviceId) !== serviceId || order.status !== "COMPLETED")) {
+    return <Missing title="Выполненный заказ не найден" text="Этот заказ не связан с выполнением выбранной услуги." />;
+  }
   const counterpartRole = order.customerId === account.id ? "performer" : "customer";
   const counterpartId = counterpartRole === "performer" ? order.performerId : order.customerId;
   const counterpartName = counterpartRole === "performer" ? order.performerName : order.customerName;
@@ -89,6 +93,18 @@ function OrderDetailBody({ id }: { id: string }) {
   const savedReview = state.reviews.find(item => item.orderId === order.id);
   async function act(command: Parameters<typeof run>[0], after?: () => void) {
     try { await run(command, { actor }); after?.(); } catch { /* The provider exposes a readable error and leaves inputs intact. */ }
+  }
+  if (order.status === "COMPLETED") {
+    const completion = order.events.at(-1);
+    return <div className={styles.page}><BackButton /><Feedback />
+      {canSimulate && <Counterpart checked={asOther} onChange={setAsOther} name={counterpartName} role={counterpartRole} />}
+      <CompletedService key={actor.id} title={order.serviceTitle} description={order.serviceDescription} number={order.id}
+        openedAt={new Date(order.createdAt).toISOString()} completedAt={completion ? new Date(completion.at).toISOString() : undefined}
+        total={rubles(order.money.total)} chat={<Link className={styles.secondary} href={`/chats/${order.conversationId}`}>Перейти в чат</Link>}
+        reviewAllowed={customer && !order.arbitration}
+        reviewUnavailableReason={order.arbitration ? "После арбитража отзыв недоступен." : undefined}
+        review={savedReview} onPublish={({ rating, text }) => void act({ type: "review", orderId: id, rating, text })} busy={busy} demo />
+    </div>;
   }
   return <div className={styles.page}><BackButton /><Heading title={order.serviceTitle}>Заказ от {date(order.createdAt)} · Локальная симуляция без списания денег.</Heading><Feedback />
     {canSimulate && <Counterpart checked={asOther} onChange={setAsOther} name={counterpartName} role={counterpartRole} />}
@@ -113,16 +129,8 @@ function OrderDetailBody({ id }: { id: string }) {
         <div className={styles.actions}><Link href={`/chats/${order.conversationId}`} className={styles.secondary}><Icon name="chat" />Открыть связанный чат</Link></div>
       </section>
       <section className={styles.panel}><h2>История заказа</h2><ol className={styles.events}>{order.events.map(event => <li key={event.id}><time>{date(event.at)}</time>{event.text}</li>)}</ol></section>
-      <section className={styles.panel}><h2>Арбитраж</h2><p className={styles.muted}>{order.arbitration ? "В записи есть отметка об арбитраже. Отзыв для этого заказа недоступен." : "Замечания можно обсудить в связанном чате. Правила арбитража, сроки и решения пока не подключены."}</p><button type="button" disabled className={styles.secondary}>Арбитраж пока недоступен</button></section>
     </div><aside className={styles.stack}>
       <section className={styles.panel}><h2>Стоимость заказа</h2><Money money={order.money} extras={order.selectedExtras} days={order.days} /><p className={styles.note}>Снимок условий на момент оформления. Симуляция оплаты завершена; реальные деньги не списывались.</p></section>
-      <section className={styles.panel}><h2>Отзыв</h2>
-        {order.arbitration ? <p className={styles.note}>После арбитража отзыв запрещён.</p> : savedReview ? <><p className={styles.badge}>Отзыв уже оставлен · {savedReview.rating} из 5</p>{savedReview.text && <p className={styles.result}>{savedReview.text}</p>}<p className={styles.muted}>Один отзыв на заказ. Изменить или удалить его нельзя.</p></> : order.status !== "COMPLETED" ? <p className={styles.muted}>Оставить отзыв можно только после завершения заказа.</p> : !customer ? <p className={styles.muted}>Отзыв оставляет заказчик в своём режиме.</p> : <form onSubmit={event => { event.preventDefault(); void act({ type: "review", orderId: id, rating, text: review }); }}>
-          <fieldset className={styles.stars} disabled={busy}><legend>Оцените работу от 1 до 5</legend>{[1, 2, 3, 4, 5].map(value => <label key={value} className={styles.star}><input type="radio" name="order-rating" value={value} checked={rating === value} onChange={() => setRating(value)} /><span aria-hidden="true">{value} ★</span><span className="sr-only">{value} из 5</span></label>)}</fieldset>
-          <label className={styles.field}>Комментарий, необязательно<textarea className={styles.textarea} value={review} disabled={busy} onChange={event => setReview(event.target.value)} maxLength={2000} /></label>
-          <p className={styles.muted}>Отзыв публикуется один раз. После отправки его нельзя изменить или удалить.</p><button type="submit" disabled={busy || !rating} className={styles.primary}>Оставить демо-отзыв</button>
-        </form>}
-      </section>
     </aside></div>
   </div>;
 }

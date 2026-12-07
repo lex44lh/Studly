@@ -1,13 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { supportTopics } from "./topics";
 import styles from "../information.module.css";
 
+function subscribeToHash(callback: () => void) {
+  window.addEventListener("hashchange", callback);
+  return () => window.removeEventListener("hashchange", callback);
+}
+
 export function HelpChat({ email }: { email?: string }) {
   const [selected, setSelected] = useState<number | null>(null);
-  const [operator, setOperator] = useState(false);
+  const [operator, setOperator] = useState<boolean | null>(null);
+  const fromOperatorLink = useSyncExternalStore(subscribeToHash, () => location.hash === "#help-operator", () => false);
+  const operatorOpen = operator ?? fromOperatorLink;
   return <section className={`page-panel ${styles.document}`} aria-label="Помощник STUDLY">
     <p className={styles.helpBubble}>Что не работает? Выберите проблему, чтобы найти решение.</p>
     <div className={styles.helpTopics}>
@@ -16,9 +23,9 @@ export function HelpChat({ email }: { email?: string }) {
     {selected !== null && <p className={styles.helpBubble} role="status">{supportTopics[selected].answer}</p>}
     <div className="page-actions">
       <Link className="page-button-secondary" href="/guide#faq">Как пользоваться STUDLY</Link>
-      <button className="page-button" type="button" aria-expanded={operator} aria-controls="help-operator" onClick={() => setOperator(value => !value)}>Связаться с поддержкой</button>
+      <button className="page-button" type="button" aria-expanded={operatorOpen} aria-controls="help-operator" onClick={() => setOperator(!operatorOpen)}>Связаться с поддержкой</button>
     </div>
-    <div id="help-operator" hidden={!operator}>
+    <div id="help-operator" hidden={!operatorOpen}>
       {email ? <p className={styles.helpBubble}>Опишите, что произошло, и укажите номер заказа, если он есть. <a href={`mailto:${email}`}>Написать оператору</a></p>
         : <p className={styles.helpBubble}>Чат с оператором пока недоступен. <Link href="/rules#operator">Посмотреть контакты STUDLY</Link></p>}
     </div>

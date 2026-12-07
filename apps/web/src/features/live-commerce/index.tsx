@@ -16,9 +16,12 @@ import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { allowedOrderActions, clearPurchaseIntent, discoverPurchaseIntent, outcomeUnknown, pendingPurchaseStorageKey, savePurchaseIntent, type OrderRole } from "./protocol";
 import { currentMessages, currentOrder, findPurchaseOrder, visibleMessages } from "./reconcile";
 import { useWrite } from "./useWrite";
+import { ChatActions } from "./ChatActions";
+import { useChatPins } from "./chat-pins";
+import { CompletedService } from "./CompletedService";
 import styles from "./commerce.module.css";
 
-const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался" };
+const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался", completed: "Выполнен" };
 const paymentLabels = { unpaid: "Не оплачен", registering: "Проверяем платёж", pending: "Ожидает подтверждения банка", declined: "Оплата отклонена", paid: "Оплачен", refunded: "Деньги возвращены", reversed: "Списание отменено банком" };
 function orderLabel(order: OrderV2) {
   return order.status === "awaiting_payment" && order.payment_status !== "unpaid"
@@ -208,15 +211,19 @@ function OrdersContent({ initialRole }: { initialRole: OrderRole }) {
   const rows = data?.results.filter(order => order.buyer.id === viewer || order.performer.id === viewer);
   return <Frame title="Мои заказы" back><div className={styles.orderFilters}><label className={styles.field}>Показать заказы<select className={styles.select} value={role} onChange={event => setRole(event.target.value as typeof role)}><option value="all">Все мои заказы</option><option value="customer">Как заказчик</option><option value="performer">Как исполнитель</option></select></label></div>
 
-    {!data ? <LiveState error={error} loading={loading} retry={reload} /> : <><ul className={styles.list}>{rows?.map(order => <li key={order.id}><Link className={styles.card} href={`/orders/${order.id}`}><div className={styles.row}><h2>{order.title}</h2><span className={styles.badge}>{orderLabel(order)}</span></div><p>№{order.id} · {order.buyer.id === viewer ? `Исполнитель: ${order.performer.name}` : `Заказчик: ${order.buyer.name}`}</p><strong>{money(order.total_amount, order.currency)}</strong></Link></li>)}</ul>{!rows?.length && <p className={styles.empty}>Заказов пока нет.</p>}<Pagination next={data.next} previous={data.previous} select={url => setCursor({ role, url })} /></>}
+    {!data ? <LiveState error={error} loading={loading} retry={reload} /> : <><ul className={styles.list}>{rows?.map(order => <li key={order.id}><Link className={styles.card} href={order.status === "completed" ? `/service/${order.service_id}?order=${order.id}` : `/orders/${order.id}`}><div className={styles.row}><h2>{order.title}</h2><span className={styles.badge}>{orderLabel(order)}</span></div><p>№{order.id} · {order.buyer.id === viewer ? `Исполнитель: ${order.performer.name}` : `Заказчик: ${order.buyer.name}`}</p><strong>{money(order.total_amount, order.currency)}</strong></Link></li>)}</ul>{!rows?.length && <p className={styles.empty}>Заказов пока нет.</p>}<Pagination next={data.next} previous={data.previous} select={url => setCursor({ role, url })} /></>}
     {role === "performer" && <LiveOwnServices />}
   </Frame>;
 }
 function Pagination({ next, previous, select }: { next: string | null; previous: string | null; select: (url: string) => void }) {
   return <nav className={styles.actions} aria-label="Страницы результатов">{previous && <button className={styles.secondary} type="button" onClick={() => select(previous)}>Предыдущая страница</button>}{next && <button className={styles.secondary} type="button" onClick={() => select(next)}>Следующая страница</button>}</nav>;
 }
-export function LiveOrderDetail({ id }: { id: string }) { return <LiveAccess><OrderContent key={id} id={id} /></LiveAccess>; }
-function OrderContent({ id }: { id: string }) {
+type OrderView = { id: string; serviceId?: string; disputeOpen?: boolean };
+
+export function LiveOrderDetail(props: OrderView) {
+  return <LiveAccess><OrderContent key={props.id} {...props} /></LiveAccess>;
+}
+function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
   const viewer = useViewer()!;
   const load = useCallback((signal: AbortSignal) => {
     if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, null);
@@ -229,6 +236,16 @@ function OrderContent({ id }: { id: string }) {
   const order = data && updated && updated.revision > data.revision ? updated : data;
   if (!order) return <Frame title="Заказ"><LiveState error={error} loading={loading} retry={reload} /></Frame>;
   if (order.buyer.id !== viewer && order.performer.id !== viewer) return <Frame title="Заказ"><p role="alert">Нет доступа к заказу.</p></Frame>;
+  if (serviceId !== undefined && (String(order.service_id) !== serviceId || order.status !== "completed")) {
+    return <Frame title="Услуга"><p role="alert">Выполненный заказ по этой услуге не найден.</p>
+      <Link href={`/service/${encodeURIComponent(serviceId)}`}>Открыть объявление</Link>
+    </Frame>;
+  }
+  if (order.status === "completed" && order.closed_at) return <div className={styles.page}><BackButton />
+    <CompletedService key={disputeOpen ? "dispute" : "summary"} initiallyOpen={disputeOpen} title={order.title} description={order.description} number={String(order.id)}
+      openedAt={order.created_at} completedAt={order.closed_at} total={displayMoney.format(Number(order.total_amount))}
+      chat={<OrderChat id={order.id} />} reviewAllowed={order.buyer.id === viewer} />
+  </div>;
   const allowed = (allowedOrderActions(order, viewer) as OrderAction[])
     .filter(action => action !== "cancel" || ["unpaid", "declined"].includes(order.payment_status));
   async function change(action: OrderAction, revision: number) {
@@ -276,17 +293,25 @@ export function LiveConversations() { return <LiveAccess><ConversationsContent /
 function ConversationsContent() {
   const viewer = useViewer()!;
   const [cursor, setCursor] = useState<string | undefined>();
+  const { pinned } = useChatPins(viewer);
   const load = useCallback(async (signal: AbortSignal) => {
     const page = await commerceClient.conversations(cursor, signal);
-    const rows = page.results.filter(row => row.participant_ids.includes(viewer));
+    const visible = page.results.filter(row => row.participant_ids.includes(viewer));
+    const pageRows = new Map(visible.map(row => [row.id, row]));
+    const pinnedRows = await Promise.all(pinned.map(async id => {
+      const row = pageRows.get(id) ?? (!cursor ? await commerceClient.conversation(id, signal).catch(() => undefined) : undefined);
+      return row?.participant_ids.includes(viewer) ? row : undefined;
+    }));
+    const rows = [...pinnedRows.filter((row): row is Conversation => row !== undefined),
+      ...visible.filter(row => !pinned.includes(row.id))];
     const serviceIds = [...new Set(rows.map(row => row.service_id))];
     const [services, orders] = await Promise.all([
       serviceIds.length ? servicesClient.list(new URLSearchParams({ ids: serviceIds.join(",") }).toString(), signal).catch(() => undefined) : undefined,
       rows.some(row => row.kind === "order") ? commerceClient.orders("all", undefined, signal).catch(() => undefined) : undefined,
     ]);
     return { page, rows, services: services?.results ?? [], orders: orders?.results ?? [] };
-  }, [cursor, viewer]);
-  const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}`, load, 15000);
+  }, [cursor, viewer, pinned]);
+  const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}:${pinned.join(",")}`, load, 15000);
   return <Frame title="Сообщения" back>{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
     {!data.rows.length && <p className={styles.empty}>Переписок пока нет.</p>}
     <ul className={styles.list}>{data.rows.map(row => {
@@ -298,7 +323,7 @@ function ConversationsContent() {
         <span className={styles.chatThumbnail} aria-hidden="true">
           <CampusServiceCover category={service?.category} className={styles.chatCover} />
         </span>
-        <span className={styles.chatRowTitle}><strong>{row.title}</strong><small>{row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги"}</small></span>
+        <span className={styles.chatRowTitle}><strong>{row.title}</strong><small>{row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги"}</small>{pinned.includes(row.id) && <span className={styles.chatPinned}>Закреплён</span>}</span>
         {price && <strong className={styles.chatPrice}>{displayMoney.format(Number(price))}</strong>}
       </Link></li>;
     })}</ul>
@@ -349,6 +374,8 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     : order?.buyer.id === other && other ? `/chats/${id}/participant` : null;
   const participant = order?.performer.id === other ? order?.performer : order?.buyer.id === other ? order?.buyer : service?.performer.id === other ? service?.performer : undefined;
   const price = orderId ? order?.total_amount : service?.price_amount;
+  const completedHref = order?.status === "completed" ? `/service/${order.service_id}?order=${order.id}` : undefined;
+  const serviceHref = completedHref ?? (service ? `/service/${service.id}` : undefined);
   const history = useRef<{ rows: Message[]; anchor?: string }>({ rows: [] });
   const load = useCallback(async (signal: AbortSignal) => {
     const result = await visibleMessages(id, viewer, history.current.anchor, signal);
@@ -420,9 +447,11 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
       <Link href="/chats" className={styles.chatBack} aria-label="К списку чатов"><Icon name="arrow" /></Link>
       <span className={styles.chatAvatar} aria-hidden="true">{participant?.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("") || <Icon name="user" />}</span>
       <div className={styles.chatHeaderText}><h1>{participantProfile && participant ? <Link href={participantProfile}>{participant.name}</Link> : participant?.name || "Переписка"}</h1>
-        {service ? <Link href={`/service/${service.id}`}>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</Link>
+        {serviceHref ? <Link href={serviceHref}>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</Link>
           : <p>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</p>}
       </div>
+      <ChatActions id={id} viewer={viewer} profileHref={participantProfile}
+        disputeHref={completedHref ? `${completedHref}&dispute=1#order-review` : undefined} />
     </header>
     <div className={styles.chatScroll} ref={stream} onScroll={event => {
       const target = event.currentTarget;

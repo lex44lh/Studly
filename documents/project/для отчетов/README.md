@@ -12,6 +12,8 @@
 
 ## Сеансы
 
+- [Live: меню чата и выполненная услуга — 07.12.2026](frontend/api-integration/2026-12-07_13-46_chat-actions-and-completed-service.md)
+
 - [Live: чат, уведомления, каталог, профиль и заказ — 07.12.2026](frontend/api-integration/2026-12-07_05-30_live-feedback-orders-chat-profile.md)
 
 - [Поддержка, кабинет и избранное после приёмки — 05.12.2026](frontend/api-integration/2026-12-05_03-34_live-feedback-support-favorites.md)

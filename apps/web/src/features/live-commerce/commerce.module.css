@@ -81,3 +81,95 @@
 .chatMessages > .chatNotice time { display: block; margin-top: 4px; font-size: .75rem; }
 .chatHeaderText h1 a { color: inherit; }
 .chatHeaderText a:hover { text-decoration: underline; }
+
+.chatMore {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-inline-start: auto;
+  flex: none;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font-size: 24px;
+  cursor: pointer;
+}
+.chatMore:hover { background: var(--surface-2); }
+dialog.chatActionsDialog {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(390px, calc(100vw - 28px));
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--text);
+}
+.chatActionsDialog::backdrop { background: rgb(10 17 34 / .56); }
+.chatActionsBody { padding: 12px; }
+.chatActionsHeading { display: flex; align-items: center; padding-inline-start: 10px; }
+.chatActionsHeading h2 { margin: 0; font-size: 18px; }
+.chatActionsBody > :is(a, button), .chatUnavailable > button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.chatActionsBody > :is(a, button):hover:not(:disabled) { background: var(--surface-2); }
+.chatActionsBody button:disabled { color: var(--muted); cursor: not-allowed; }
+.chatUnavailable { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.chatUnavailable p { margin: 4px 10px 6px; color: var(--muted); font-size: .82rem; }
+.chatPinned { color: var(--accent-ink); font-size: .76rem; font-weight: 650; }
+
+.completedService {
+  max-width: 760px;
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 36px);
+  background: var(--surface);
+}
+.completedService h1 { margin: 0; font-size: clamp(24px, 4vw, 36px); letter-spacing: -.035em; }
+.completedService h2 { margin: 0 0 16px; font-size: 22px; }
+.completedHeader { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: .85rem; }
+.completedDescription { margin: 0; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.completedFacts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 16px;
+  margin: 24px 0;
+  padding-block: 20px;
+  border-block: 1px solid var(--line);
+}
+.completedFacts dt { color: var(--muted); margin-block-end: 4px; font-size: .84rem; }
+.completedFacts dd { margin: 0; font-weight: 650; }
+.completedFacts .completedTotal { color: var(--accent-ink); font-size: 1.25rem; }
+.completedReview { scroll-margin-block: 24px; }
+.reviewStars { display: flex; flex-wrap: wrap; padding: 0; margin: 0 0 14px; border: 0; }
+.reviewStars legend { margin-bottom: 5px; font-size: .85rem; }
+.reviewStars label {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 8px;
+  font-size: 28px;
+  cursor: pointer;
+  color: var(--accent-ink);
+}
+.reviewStars:disabled { opacity: .6; }
+.reviewStars:disabled label { cursor: not-allowed; }
+.reviewStars input { position: absolute; width: 1px; min-height: 1px; height: 1px; opacity: 0; }
+.reviewStars label:has(input:focus-visible) { outline: 2px solid var(--accent-ink); }

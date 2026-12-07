@@ -14,7 +14,7 @@ export type OrderV2 = MoneySnapshot & {
   id: number; service_id: number; service_revision: number; revision: number; request_key: string;
   buyer: { id: number; name: string }; performer: { id: number; name: string };
   quote_id: string | null; available_actions: OrderAction[]; payment_status: PaymentStatus; payment_checkout_url?: string;
-  status: "pending_acceptance" | "awaiting_payment" | "cancelled" | "declined";
+  status: "pending_acceptance" | "awaiting_payment" | "cancelled" | "declined" | "completed";
   created_at: string; accepted_at: string | null; closed_at: string | null;
 };
 export type OrderEvent = { id: number; actor_id: number; action: string; revision: number; created_at: string };
@@ -53,8 +53,9 @@ export function readOrder(value: OrderV2): OrderV2 {
     (value.quote_id !== null && !uuid(value.quote_id)) || !Array.isArray(value.available_actions) || value.available_actions.some(x => !["accept", "cancel", "decline"].includes(x)) ||
     !paymentStatuses.includes(value.payment_status) ||
     (value.payment_checkout_url !== undefined && value.payment_checkout_url !== `/api/v2/orders/${value.id}/payment/checkout/`) ||
-    (value.status === "pending_acceptance" && (value.payment_status !== "unpaid" || value.payment_checkout_url !== undefined)) || !["pending_acceptance", "awaiting_payment", "cancelled", "declined"].includes(value.status) || !timestamp(value.created_at) ||
-    (value.accepted_at !== null && !timestamp(value.accepted_at)) || (value.closed_at !== null && !timestamp(value.closed_at))) invalid();
+    (value.status === "pending_acceptance" && (value.payment_status !== "unpaid" || value.payment_checkout_url !== undefined)) || !["pending_acceptance", "awaiting_payment", "cancelled", "declined", "completed"].includes(value.status) || !timestamp(value.created_at) ||
+    (value.accepted_at !== null && !timestamp(value.accepted_at)) || (value.closed_at !== null && !timestamp(value.closed_at)) ||
+    (value.status === "completed" && !timestamp(value.closed_at))) invalid();
   return value;
 }
 export function readConversation(value: Conversation): Conversation {

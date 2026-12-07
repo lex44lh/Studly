@@ -14,6 +14,7 @@ function harness({ hooks = false, storage = new Map() } = {}) {
   let context, cursor = 0, effects = [], dirty = false, currentTree, currentComponent, currentProps;
   const isolatedHooks = {
     ...React,
+    useId() { return "fixture-review"; },
     useState(initial) {
       const index = cursor++;
       if (!(index in slots)) slots[index] = typeof initial === 'function' ? initial() : initial;
@@ -149,10 +150,10 @@ test('one completed-order review is immutable and arbitration prohibits new revi
   const h = harness(); h.context.state.orders[0].status = 'COMPLETED';
   assert.equal((h.html('OrderDetail', { id: 'order1' }).match(/type="radio"/g) ?? []).length, 5);
   h.context.state.reviews.push({ id: 'review1', orderId: 'order1', rating: 5, text: 'Good' });
-  assert.match(h.html('OrderDetail', { id: 'order1' }), /Отзыв уже оставлен/);
+  assert.match(h.html('OrderDetail', { id: 'order1' }), /Отзыв опубликован/);
   assert.doesNotMatch(h.html('OrderDetail', { id: 'order1' }), /type="radio"/);
   h.context.state.reviews = []; h.context.state.orders[0].arbitration = { stage: 'open', reason: 'Fixture' };
-  assert.match(h.html('OrderDetail', { id: 'order1' }), /После арбитража отзыв запрещён/);
+  assert.match(h.html('OrderDetail', { id: 'order1' }), /После арбитража отзыв недоступен/);
 });
 
 test('new commerce views render frozen composition and keep legacy activity classes isolated', () => {
@@ -296,7 +297,7 @@ test('performer-owned order simulates customer remarks/completion/review only th
   assert.equal(h.calls.at(-1).command.type, 'order.complete'); assert.deepEqual(h.calls.at(-1).options.actor, { id: 'demo-guest-customer', role: 'customer' });
   order.status = 'COMPLETED'; tree = h.rerender();
   nodes(tree, node => node.type === 'input' && node.props.type === 'radio' && node.props.value === 5)[0].props.onChange(); tree = h.rerender();
-  nodes(tree, node => node.type === 'form' && text(node).includes('Оставить демо-отзыв'))[0].props.onSubmit({ preventDefault() {} }); await tick();
+  nodes(tree, node => node.type === 'form' && text(node).includes('Опубликовать'))[0].props.onSubmit({ preventDefault() {} }); await tick();
   assert.equal(h.calls.at(-1).command.type, 'review'); assert.equal(h.calls.at(-1).command.rating, 5);
   assert.deepEqual(h.calls.at(-1).options.actor, { id: 'demo-guest-customer', role: 'customer' });
   assert.equal(h.context.state.account.activeRole, 'performer');
