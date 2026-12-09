@@ -42,6 +42,9 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
   const [notice, setNotice] = useState("");
   const [validation, setValidation] = useState("");
   const preview = useRef<HTMLDialogElement>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<{ url: string; name: string } | null>(null);
+  const [photoError, setPhotoError] = useState("");
+  useEffect(() => () => { if (previewPhoto) URL.revokeObjectURL(previewPhoto.url); }, [previewPhoto]);
   const legacySubject = form.category && !subjects.some(subject => subject === form.category);
   const saving = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
@@ -121,7 +124,24 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
         <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/orders?role=performer">Проверить мои объявления</Link></>}
       {conflict && <p>Серверная версия изменилась. Сохраните нужный текст отдельно и загрузите актуальную версию перед повторным действием.</p>}</div>}
     {notice && <p className={styles.note} role="status">{notice}</p>}
-    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => preview.current?.showModal()} aria-haspopup="dialog" aria-controls="live-composer-preview">Предпросмотр</button>
+    <div className={styles.field}>
+      <label htmlFor="service-preview-photo">Фото для предпросмотра</label>
+      <input id="service-preview-photo" className={styles.input} type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (!file) return;
+        if (!file.size || file.size > 5 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+          setPhotoError("Выберите PNG, JPEG или WebP размером до 5 МиБ.");
+          return;
+        }
+        setPhotoError("");
+        setPreviewPhoto({ url: URL.createObjectURL(file), name: file.name });
+      }} />
+      <p className={styles.small}>{previewPhoto ? `${previewPhoto.name} · только для предпросмотра` : "Фото видно только в предпросмотре."}</p>
+      {photoError && <p className={styles.error} role="alert">{photoError}</p>}
+      {previewPhoto && <button className={styles.secondary} type="button" onClick={() => setPreviewPhoto(null)}>Убрать фото</button>}
+    </div>
+    <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => { preview.current?.showModal(); preview.current?.focus(); }} aria-haspopup="dialog" aria-controls="live-composer-preview">Предпросмотр</button>
       <button type="button" className={styles.primary} disabled={busy || conflict || uncertain} onClick={() => void mutate(false)}>{busy ? "Сохраняем…" : "Сохранить черновик"}</button>
       {conflict && <button type="button" className={styles.secondary} disabled={busy || uncertain} onClick={reload}>Загрузить актуальный черновик</button>}</div>
     {dirty && <p className={styles.small}>Есть несохранённые изменения.</p>}
@@ -129,9 +149,9 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
     <p className={styles.muted}>Выберите работу из портфолио и сохраните черновик. Для подачи нужен одобренный профиль.</p>
     <div className={styles.actions}><button type="button" className={styles.primary} disabled={busy || conflict || uncertain || dirty || !canSubmit} onClick={() => void mutate(true)}>Отправить на модерацию</button></div>
   </section></aside>
-    <dialog ref={preview} id="live-composer-preview" className={styles.previewDialog} aria-labelledby="live-preview-title">
+    <dialog ref={preview} id="live-composer-preview" className={styles.previewDialog} tabIndex={-1} aria-labelledby="live-preview-title">
       <div className={styles.previewHeading}><h2 id="live-preview-title">Предпросмотр услуги</h2><button className="page-button-secondary" type="button" onClick={() => preview.current?.close()}>Закрыть</button></div>
-      <CampusServiceCard preview category={form.category} title={form.title.trim() || "Название услуги"}
+      <CampusServiceCard preview previewImage={previewPhoto?.url} category={form.category} title={form.title.trim() || "Название услуги"}
         seller={seller} description={form.description.trim()} price={form.price.trim() ? `${form.price.trim()} ₽` : "Цена не указана"}
         duration={form.days.trim() ? `${form.days.trim()} дн.` : undefined} />
     </dialog>

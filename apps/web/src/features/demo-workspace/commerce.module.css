@@ -97,3 +97,5 @@
 
 dialog.previewDialog { padding: clamp(14px, 4vw, 24px); }
 .previewDialog :global(.service-card) { box-shadow: none; }
+.previewDialog :global(.service-cover-photo) { position: relative; }
+.previewDialog :global(.service-cover-photo img) { object-fit: contain; }

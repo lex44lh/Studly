@@ -7,6 +7,7 @@ import { ApiError, pagePath, requestKey } from "@/lib/api/client";
 import { captureIdentity, createIdentityController } from "@/lib/api/session";
 import { staffClient, type StaffResource, type StaffRow, type StaffCase, type StaffSession, type StaffPerformer,
   type StaffDecision, type StaffUser, type StaffOrder, type StaffEvent } from "@/lib/api/staff";
+import { SupportDesk } from "@/features/live-support/SupportDesk";
 import { portfolioContentPath } from "@/lib/api/account";
 import type { OwnService } from "@/lib/api/services";
 import type { SecurityCase } from "@/lib/api/commerce";
@@ -24,7 +25,7 @@ export const staffSections: { id: string; label: string; resource?: StaffResourc
   { id: "events", label: "История решений", resource: "events" }, { id: "settings", label: "Настройки" },
 ];
 const labels: Record<string, string> = { draft: "Черновик", pending: "На проверке", approved: "Одобрен", published: "Опубликована", rejected: "Отклонено", changes: "Нужны исправления",
-  pending_acceptance: "Ожидает исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён", declined: "Исполнитель отказался", release: "Опубликовать сообщение", keep: "Оставить удержанным" };
+  pending_acceptance: "Ожидает исполнителя", awaiting_payment: "Ожидает оплаты", in_progress: "В работе", review: "Результат на проверке", completed: "Завершён", cancelled: "Отменён", declined: "Исполнитель отказался", release: "Опубликовать сообщение", keep: "Оставить удержанным" };
 function rowId(row: StaffRow) { return "user_id" in row ? row.user_id : row.id; }
 function rowTitle(row: StaffRow) {
   return "display_name" in row ? row.display_name : "title" in row ? row.title : "operation" in row ? row.operation : `Проверка сообщения № ${row.message_id}`;
@@ -52,7 +53,8 @@ function Workspace({ session, refresh }: { session: StaffSession; refresh: () =>
     </aside>
     <div className={styles.content}><header className={styles.topbar}><div><p className={styles.eyebrow}>Сотрудник STUDLY</p><h1>{selected.label}</h1></div><button type="button" className={styles.outlineButton} onClick={refresh}>Проверить доступ</button></header>
       <label className={styles.mobileNavigation}>Раздел рабочего места<select value={section} onChange={event => setSection(event.target.value)}>{staffSections.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
-      {selected.resource ? session.resources.includes(selected.resource) ? <Resource key={selected.resource} resource={selected.resource} staffId={session.id} /> : <section className={styles.panel}><h2>Нет доступа</h2><p>У вашей учётной записи нет разрешения на этот раздел.</p></section>
+      {section === "disputes" && session.support_tickets ? <section className={styles.panel}><SupportDesk role="operator" /></section>
+        : selected.resource ? session.resources.includes(selected.resource) ? <Resource key={selected.resource} resource={selected.resource} staffId={session.id} /> : <section className={styles.panel}><h2>Нет доступа</h2><p>У вашей учётной записи нет разрешения на этот раздел.</p></section>
         : selected.unavailable ? <section className={styles.panel}><h2>Раздел пока недоступен</h2><p>{selected.unavailable}</p></section>
         : section === "dashboard" ? <section className={styles.panel}><h2>Доступные разделы</h2><p>Открывайте записи и проверяйте актуальные данные перед решением.</p><div className={styles.quickActions}>{staffSections.filter(item => item.resource && session.resources.includes(item.resource)).map(item => <button type="button" key={item.id} onClick={() => setSection(item.id)}>{item.label}<Icon name="arrow" /></button>)}</div>{!session.resources.length && <p>Разрешения на ресурсы не выданы.</p>}<p className={styles.note}>Сводные показатели и серверные уведомления пока недоступны.</p></section>
         : <section className={styles.panel}><h2>Полномочия сотрудника</h2><p>Доступ подтверждён для учётной записи № {session.id}. Изменять права и правила платформы здесь нельзя.</p><p>Тема меняется общим переключателем STUDLY. Серверные настройки пока недоступны.</p></section>}

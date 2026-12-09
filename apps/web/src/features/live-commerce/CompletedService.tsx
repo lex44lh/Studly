@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useId, useState, type ReactNode } from "react";
 import styles from "./commerce.module.css";
 
@@ -17,23 +16,20 @@ type Props = {
   chat: ReactNode;
   reviewAllowed: boolean;
   reviewUnavailableReason?: string;
-  initiallyOpen?: boolean;
   review?: Review;
   onPublish?: (review: Review) => void;
   busy?: boolean;
-  demo?: boolean;
+  retry?: boolean;
+  error?: ReactNode;
 };
 
 export function CompletedService({
   title, description, number, openedAt, completedAt, total, chat,
-  reviewAllowed, reviewUnavailableReason, initiallyOpen = false, review, onPublish, busy, demo,
+  reviewAllowed, reviewUnavailableReason, review, onPublish, busy, retry, error,
 }: Props) {
   const [rating, setRating] = useState(0);
   const [text, setText] = useState("");
   const inputId = useId();
-  const [disputeOpen, setDisputeOpen] = useState(initiallyOpen);
-  const dispute = <button type="button" className={styles.secondary} aria-expanded={disputeOpen}
-    aria-controls={`${inputId}-dispute`} onClick={() => setDisputeOpen(value => !value)}>Открыть спор</button>;
   return <article className={styles.completedService}>
     <header className={styles.stack}>
       <div className={styles.completedHeader}><span className={styles.badge}>Выполнено</span><span>Заказ №{number}</span></div>
@@ -46,7 +42,7 @@ export function CompletedService({
       {completedAt && <div><dt>Завершён</dt><dd><time dateTime={completedAt}>{formatDate.format(new Date(completedAt))}</time></dd></div>}
       <div><dt>Итого</dt><dd className={styles.completedTotal}>{total}</dd></div>
     </dl>
-    <section className={styles.completedReview} id="order-review" aria-label="Отзыв и спор">
+    <section className={styles.completedReview} id="order-review" aria-label="Отзыв об услуге">
       {review ? <>
         <h2>Отзыв опубликован</h2>
         <p><strong>{review.rating} из 5</strong></p>
@@ -56,7 +52,7 @@ export function CompletedService({
         if (rating >= 1 && rating <= 5 && !busy) onPublish?.({ rating, text: text.trim() });
       }}>
         <h2>Отзыв об услуге</h2>
-        <fieldset className={styles.reviewStars} disabled={!onPublish || busy}>
+        <fieldset className={styles.reviewStars} disabled={!onPublish || busy || retry}>
           <legend>Оценка</legend>
           {[1, 2, 3, 4, 5].map(value => <label key={value} data-selected={value <= rating}>
             <input type="radio" name={inputId} value={value} checked={value === rating} onChange={() => setRating(value)} />
@@ -64,21 +60,16 @@ export function CompletedService({
           </label>)}
         </fieldset>
         <label className={styles.field}>Комментарий
-          <textarea className={styles.textarea} rows={4} maxLength={2000} value={text} disabled={!onPublish || busy}
+          <textarea className={styles.textarea} rows={4} maxLength={2000} value={text} disabled={!onPublish || busy || retry}
             onChange={event => setText(event.target.value)} />
         </label>
         {!onPublish && <p className={styles.muted}>Публикация отзывов пока недоступна.</p>}
         <div className={styles.actions}>
-          <button type="submit" className={styles.primary} disabled={!onPublish || !rating || busy}>Опубликовать</button>
-          {dispute}
+          <button type="submit" className={styles.primary} disabled={!onPublish || !rating || busy}>{retry ? "Повторить публикацию" : "Опубликовать"}</button>
         </div>
       </form> : null}
       {reviewUnavailableReason && <p className={styles.muted}>{reviewUnavailableReason}</p>}
-      {(review || !reviewAllowed) && <div className={styles.actions}>{dispute}</div>}
-      <div id={`${inputId}-dispute`} hidden={!disputeOpen}>
-        <p className={styles.muted}>{demo ? "Споры в демоверсии не создаются." : "Открытие спора пока недоступно. Укажите номер заказа при обращении в поддержку."}</p>
-        {!demo && <Link className={styles.secondary} href="/help#help-operator">Связаться с поддержкой</Link>}
-      </div>
+      {error}
     </section>
   </article>;
 }

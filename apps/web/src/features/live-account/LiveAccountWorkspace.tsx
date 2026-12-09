@@ -16,6 +16,7 @@ import type { RegistrationRole } from "@/types/registration";
 import { useAccountWriter, type AccountWriter } from "./useAccountWriter";
 import { createOwnRevisionChain, confirmOwnRevision, type OwnRevisionChain } from "./revisions";
 import { ProfileLocationFields } from "./ProfileLocationFields";
+import { PayoutDetails } from "./PayoutDetails";
 import styles from "@/features/demo-workspace/account.module.css";
 
 const moderationLabels = { draft: "Черновик", pending: "На модерации", approved: "Одобрен", rejected: "Отклонён", changes: "Нужны изменения" };
@@ -97,7 +98,7 @@ export function LiveProfileEditor({ snapshot, writer, onDirtyChange, revisions, 
     {["approved", "pending"].includes(snapshot.moderation.status) && <p className={styles.locked}>Изменение модерируемых данных или аватара отправит профиль на повторную проверку. Услуги будут скрыты до одобрения.</p>}
     <form className={styles.profileForm} onSubmit={save} noValidate>
       <fieldset className={styles.fieldset} disabled={writer.blocked}>
-        <div className={styles.avatarEditor}><Avatar registration={registration} revision={snapshot.moderation.revision + avatarStamp} /><div className={styles.field}><label htmlFor="live-account-avatar">Аватар</label><input id="live-account-avatar" type="file" accept="image/png,image/jpeg,image/webp" disabled={dirty || relatedDirty} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void avatar(file); }} /><p className={styles.hint}>PNG, JPEG или WebP, до 5 МиБ.</p>{registration.profile.avatar_url && <button className={styles.remove} type="button" disabled={dirty || relatedDirty} onClick={() => { void avatar(null); }}>Удалить аватар</button>}</div></div>
+        <div className={styles.avatarEditor}><Avatar registration={registration} revision={snapshot.moderation.revision + avatarStamp} /><div className={styles.field}><label htmlFor="live-account-avatar">Аватар</label><input id="live-account-avatar" type="file" aria-describedby="live-avatar-hint" accept="image/png,image/jpeg,image/webp" disabled={dirty || relatedDirty} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void avatar(file); }} /><p id="live-avatar-hint" className={styles.hint}>{dirty || relatedDirty ? "Сохраните текущие правки, чтобы загрузить аватар." : "PNG, JPEG или WebP, до 5 МиБ."}</p>{registration.profile.avatar_url && <button className={styles.remove} type="button" disabled={dirty || relatedDirty} onClick={() => { void avatar(null); }}>Удалить аватар</button>}</div></div>
         {avatarError && <p className={styles.error} role="alert">{avatarError}</p>}
         <fieldset className={styles.roleFieldset} aria-describedby={validation.roles ? "live-account-roles-error" : undefined}><legend>Роли аккаунта</legend><div className={styles.kindSwitch}>{(["customer", "performer"] as const).map(role => <label key={role}><input type="checkbox" checked={selectedRoles.includes(role)} onChange={() => toggleRole(role)} />{role === "customer" ? "Заказчик" : "Исполнитель"}</label>)}</div>{validation.roles && <p id="live-account-roles-error" className={styles.error} role="alert">{validation.roles}</p>}</fieldset>
         <div className={styles.field}><label htmlFor="live-account-name">Имя для отображения</label><input id="live-account-name" value={fields.display_name} maxLength={255} autoComplete="nickname" required={registration.status.is_complete} aria-invalid={!!validation.name} aria-describedby={validation.name ? "live-account-name-error" : undefined} onChange={event => edit("display_name", event.target.value)} />{validation.name && <p id="live-account-name-error" className={styles.error} role="alert">{validation.name}</p>}</div>
@@ -110,9 +111,9 @@ export function LiveProfileEditor({ snapshot, writer, onDirtyChange, revisions, 
             const selected = specializationIds ?? registration.performer?.specializations.map(value => value.id) ?? [];
             setSpecializationIds(selected.includes(item.id) ? selected.filter(value => value !== item.id) : [...selected, item.id]);
           }} />{item.title}</label>)}</div></fieldset>}
-          <div className={styles.field}><label htmlFor="live-account-portfolio-note">Заметка о портфолио</label><textarea id="live-account-portfolio-note" value={fields.portfolio} maxLength={10000} onChange={event => edit("portfolio", event.target.value)} /><p className={styles.hint}>Примеры для модерации добавляются отдельными работами.</p></div></>}
+        </>}
         <button className={styles.secondary} type="submit" disabled={!dirty}>Сохранить данные профиля</button>
-        {dirty && <button className={styles.remove} type="button" onClick={() => { setChanges({}); setRoles(null); setSpecializationIds(null); setValidation({}); base.current = null; baseline.current = null; onDirtyChange?.(false); writer.refresh(); }}>Загрузить актуальные данные (заменит несохранённые правки)</button>}
+        {dirty && <button className={styles.remove} type="button" onClick={() => { setChanges({}); setRoles(null); setSpecializationIds(null); setValidation({}); base.current = null; baseline.current = null; onDirtyChange?.(false); writer.refresh(); }}>Отменить правки</button>}
       </fieldset>
     </form>
     {!registration.status.is_complete && <p className={styles.hint}>Общая регистрация ещё не завершена. <Link className={styles.textLink} href="/register/roles">Продолжить регистрацию</Link></p>}
@@ -236,7 +237,7 @@ function PortfolioPanel({ moderation, writer, refreshKey, revisions, onDirtyChan
         </div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         <button className={styles.secondary} type="submit">Добавить пример</button>
-        <button className={styles.remove} type="button" onClick={() => { clearNew(); writer.refresh(); }}>Загрузить актуальные данные (очистит новую работу)</button>
+        <button className={styles.remove} type="button" onClick={() => { clearNew(); writer.refresh(); }}>Очистить форму</button>
       </fieldset>
     </form>
   </details>;
@@ -318,6 +319,7 @@ function AccountBody() {
       <LiveProfileEditor snapshot={snapshot} writer={writer} onDirtyChange={updateProfileDirty} revisions={revisions} relatedDirty={portfolioDirty} />
       {role === "performer" && account.capabilities.performer && <>
         {profileDirty && <p className={styles.locked} role="status">Сохраните изменения профиля, чтобы редактировать портфолио.</p>}
+        <PayoutDetails />
         {moderation.status !== "approved" && <ModerationPanel moderation={moderation} writer={relatedWriter} revisions={revisions} />}
         <PortfolioPanel moderation={moderation} writer={relatedWriter} refreshKey={refreshKey} revisions={revisions} onDirtyChange={updatePortfolioDirty} />
       </>}

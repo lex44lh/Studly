@@ -329,7 +329,7 @@ test('moderation UI keeps decisions in notifications and reads missing fields an
 test('cabinet shows server counts and only available metrics', () => {
   let data = cabinet('performer');
   const components = loader(name => name === '@/features/live/shared' ? {
-    LiveState: () => null, useLiveResource: () => ({ data: { performer: true, cabinet: data } }),
+    LiveState: () => null, useLiveResource: key => ({ data: key.startsWith("performer-orders-trend:") ? [] : { performer: true, cabinet: data } }),
   } : name === '@/context/AuthContext' ? { useAuth: () => ({ state: { user: { id: 7 } } }) } : undefined)(toolsPath);
   const render = () => renderToStaticMarkup(React.createElement(components.PerformerToolContent, { tool: 'statistics' }));
   const withoutStatistics = render();

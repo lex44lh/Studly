@@ -75,6 +75,7 @@ function OrderDetailBody({ id, serviceId }: { id: string; serviceId?: string }) 
   const [asOther, setAsOther] = useState(false);
   const [result, setResult] = useState("");
   const [remarks, setRemarks] = useState("");
+  const [disputeReason, setDisputeReason] = useState("");
   if (!ready || !state?.account) return <Unavailable />;
   const account = state.account;
   const order = state.orders.find(item => item.id === id);
@@ -103,7 +104,7 @@ function OrderDetailBody({ id, serviceId }: { id: string; serviceId?: string }) 
         total={rubles(order.money.total)} chat={<Link className={styles.secondary} href={`/chats/${order.conversationId}`}>Перейти в чат</Link>}
         reviewAllowed={customer && !order.arbitration}
         reviewUnavailableReason={order.arbitration ? "После арбитража отзыв недоступен." : undefined}
-        review={savedReview} onPublish={({ rating, text }) => void act({ type: "review", orderId: id, rating, text })} busy={busy} demo />
+        review={savedReview} onPublish={({ rating, text }) => void act({ type: "review", orderId: id, rating, text })} busy={busy} />
     </div>;
   }
   return <div className={styles.page}><BackButton /><Heading title={order.serviceTitle}>Заказ от {date(order.createdAt)} · Локальная симуляция без списания денег.</Heading><Feedback />
@@ -126,6 +127,19 @@ function OrderDetailBody({ id, serviceId }: { id: string; serviceId?: string }) 
             <button type="submit" className={styles.secondary} disabled={busy || !remarks.trim()}>Передать замечания</button>
           </form>
         </>}
+        {order.arbitration && <section><h3>Открыт спор</h3><p className={styles.result}>{order.arbitration.reason}</p></section>}
+        {customer && !order.arbitration && order.status === "REVIEW" && order.result && <details>
+          <summary className={styles.secondary}>Открыть спор</summary>
+          <form className={styles.stack} onSubmit={event => {
+            event.preventDefault();
+            if (disputeReason.trim()) void act({ type: "order.dispute", id, revision: order.revision, reason: disputeReason }, () => setDisputeReason(""));
+          }}>
+            <label className={styles.field}>Что не устроило в результате
+              <textarea className={styles.textarea} value={disputeReason} onChange={event => setDisputeReason(event.target.value)} maxLength={2000} required />
+            </label>
+            <button type="submit" className={styles.primary} disabled={busy || !disputeReason.trim()}>Создать демо-спор</button>
+          </form>
+        </details>}
         <div className={styles.actions}><Link href={`/chats/${order.conversationId}`} className={styles.secondary}><Icon name="chat" />Открыть связанный чат</Link></div>
       </section>
       <section className={styles.panel}><h2>История заказа</h2><ol className={styles.events}>{order.events.map(event => <li key={event.id}><time>{date(event.at)}</time>{event.text}</li>)}</ol></section>

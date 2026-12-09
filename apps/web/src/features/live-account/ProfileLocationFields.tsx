@@ -22,11 +22,21 @@ const allUniversities = Object.values(directory).flat();
 const optionsFor = (values: string[]) => [...new Set(values)].map(name => ({
   name,
   aliases: [abbreviate(name), ...universityAliases.filter(([term]) => normalize(name).includes(term)).map(([, alias]) => alias)].join(" "),
+  officialAliases: universityAliases.filter(([term]) => normalize(name).includes(term)).flatMap(([, alias]) => alias.split(" ")),
 }));
 const universitiesByCity = new Map(Object.entries(directory).map(([city, values]) => [normalize(city), optionsFor(values)]));
 const allUniversityOptions = optionsFor(allUniversities);
 
-type Option = { name: string; aliases?: string };
+type Option = { name: string; aliases?: string; officialAliases?: string[] };
+
+function rank(option: Option, query: string, terms: string[]) {
+  const name = normalize(option.name);
+  const aliases = normalize(option.aliases ?? "").split(/\s+/);
+  if (name === query || option.officialAliases?.includes(query)) return 0;
+  if (aliases.includes(query)) return 1;
+  if (name.startsWith(query) || aliases.some(value => value.startsWith(query))) return 2;
+  return terms.every(term => name.includes(term) || aliases.some(value => value.includes(term))) ? 3 : Infinity;
+}
 
 function DirectoryField({ label, value, options, onChange }: {
   label: string;
@@ -37,8 +47,13 @@ function DirectoryField({ label, value, options, onChange }: {
   const id = useId();
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
-  const matches = query === null ? [] : options.filter(option =>
-    normalize(query).split(/\s+/).every(word => normalize(`${option.name} ${option.aliases ?? ""}`).includes(word)));
+  const normalized = normalize(query ?? "");
+  const terms = normalized.split(/\s+/);
+  const matches = query === null ? [] : !normalized ? options : options
+    .map(option => ({ option, rank: rank(option, normalized, terms) }))
+    .filter(match => Number.isFinite(match.rank))
+    .sort((a, b) => a.rank - b.rank)
+    .map(match => match.option);
   const expanded = query !== null && matches.length > 0;
   function select(index: number) {
     onChange(matches[index].name);
@@ -49,15 +64,15 @@ function DirectoryField({ label, value, options, onChange }: {
     <label htmlFor={id}>{label}</label>
     <input id={id} role="combobox" aria-controls={`${id}-options`} aria-expanded={expanded}
       aria-autocomplete="list" aria-activedescendant={expanded && active >= 0 ? `${id}-option-${active}` : undefined}
-      autoComplete="off" maxLength={255} value={value}
+      autoComplete="off" spellCheck={false} maxLength={255} value={value}
       onFocus={() => setQuery("")} onClick={() => { if (query === null) setQuery(""); }}
       onBlur={() => { setQuery(null); setActive(-1); }}
       onChange={event => { onChange(event.target.value); setQuery(event.target.value); setActive(-1); }}
       onKeyDown={event => {
         if (event.key === "Escape" && query !== null) {
           event.preventDefault(); setQuery(null); setActive(-1);
-        } else if (event.key === "Enter" && expanded && active >= 0) {
-          event.preventDefault(); select(active);
+        } else if (event.key === "Enter" && expanded && (active >= 0 || normalized)) {
+          event.preventDefault(); select(Math.max(0, active));
         } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           if (query === null && options.length > 0) {
             event.preventDefault(); setQuery(""); setActive(0);

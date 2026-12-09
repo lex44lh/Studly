@@ -58,3 +58,4 @@
 @media (max-width: 900px) { .layout { grid-template-columns: minmax(0,1fr) minmax(0,.85fr); gap: 18px; } .panel { padding: 22px; } .twoColumns, .extra { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .heading h1 { font-size: 32px; } .heading > p:last-child { font-size: 14px; } .eyebrow { font-size: 10px; } .notice { font-size: 12px; padding: 12px 14px; margin-bottom: 22px; } .layout { grid-template-columns: 1fr; gap: 20px; } .summary { position: static; } .panel { padding: 22px 18px; } .sectionHeading { gap: 12px; margin-bottom: 22px; } .sectionHeading h2 { font-size: 18px; } .fields { gap: 20px; } .page .primary, .page .secondary, .page .remove { min-height: 50px; font-size: 14px; } }
 @media (max-width: 360px) { .panel { padding: 20px 14px; } .sectionHeading > span { width: 28px; height: 30px; } .sectionHeading h2 { font-size: 17px; } .upload { padding: 20px 12px; } }
+.upload label { cursor: pointer; }

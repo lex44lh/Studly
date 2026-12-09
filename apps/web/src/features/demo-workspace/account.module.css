@@ -210,3 +210,17 @@ details[open] > .disclosure::after { transform: rotate(225deg); }
 }
 .directoryOptions li { cursor: pointer; min-height: 36px; padding: 8px; border-radius: 8px; overflow-wrap: anywhere; }
 .directoryOptions li:hover, .directoryOptions li[aria-selected="true"] { background: var(--accent-soft); }
+
+.payoutDetails { display: grid; gap: 12px; justify-items: start; margin-top: 16px; }
+.payoutDetails p { margin: 0; overflow-wrap: anywhere; }
+.payoutActions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.payoutHistory { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.payoutHistory li { padding: 12px 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); }
+.payoutHistory li:last-child { border-bottom: 0; }
+@media (max-width: 480px) { .payoutActions > * { flex: 1 1 100%; } }
+.activityHeader { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
+.activityHeader h2 { margin: 0; }
+.activityBars { display: flex; gap: clamp(2px, 1vw, 8px); list-style: none; margin: 0; padding: 0; block-size: 138px; border-bottom: 1px solid var(--line); }
+.activityBars li { display: flex; align-items: end; flex: 1 1 0; min-width: 0; }
+.activityBars li > span:last-child { width: 100%; background: var(--accent-ink); border-radius: 4px 4px 0 0; }
+.activityAxis { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; color: var(--muted); font-size: .82rem; }

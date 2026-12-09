@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useFavorites } from "@/context/FavoritesContext";
 import { ExampleFavoriteButton } from "@/components/catalog/ExampleFavoriteButton";
 import { Icon } from "./Icon";
 import { coverFor, CoverContent } from "./CampusServiceCover";
 
 type CardContent = { title: string; price: string; seller: string; description?: string; duration?: string; category?: string };
-type Props = CardContent & { preview?: boolean } & (
+type Props = CardContent & { preview?: boolean; previewImage?: string } & (
   { id: number; rating?: string; profileId?: number; isDemo?: boolean; exampleId?: never; helpType?: never } |
   { id?: never; rating?: never; profileId?: never; isDemo?: never; exampleId: string; helpType: string } |
   { id?: never; rating?: never; profileId?: never; isDemo?: never; exampleId?: never; helpType?: never; preview: true }
@@ -19,11 +20,13 @@ function FavoriteButton({ id, title }: { id: number; title: string }) {
   return <button type="button" className="favorite-btn" disabled={!isHydrated} aria-label={`${favorite ? "Убрать из избранного" : "Добавить в избранное"}: ${title}`} aria-pressed={favorite} onClick={() => toggleFavorite(id)}><Icon name="heart" /></button>;
 }
 
-export function CampusServiceCard({ id, title, price, seller, rating, description, duration, category, profileId, isDemo, exampleId, helpType, preview }: Props) {
+export function CampusServiceCard({ id, title, price, seller, rating, description, duration, category, profileId, isDemo, exampleId, helpType, preview, previewImage }: Props) {
   const cover = coverFor(category);
   const initials = seller.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
   return <article className="service-card" data-kind={cover.kind} data-service-id={id}>
-    <CoverContent cover={cover}>{exampleId ? <ExampleFavoriteButton id={exampleId} title={title} /> : id !== undefined && <FavoriteButton id={id} title={title} />}</CoverContent>
+    {preview && previewImage ? <div className="service-cover service-cover-photo">
+      <Image src={previewImage} fill unoptimized alt="Фото для предпросмотра услуги" />
+    </div> : <CoverContent cover={cover}>{exampleId ? <ExampleFavoriteButton id={exampleId} title={title} /> : id !== undefined && <FavoriteButton id={id} title={title} />}</CoverContent>}
     <div className="card-body">
       <span className="card-category">{helpType || category || "Услуга"}{exampleId ? " · Пример" : isDemo ? " · Демо" : ""}</span>
       <h3 className="service-title">{title}</h3>

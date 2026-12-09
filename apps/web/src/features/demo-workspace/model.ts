@@ -39,6 +39,7 @@ export type Command =
  | { type:"order.result"; id:string; revision:number; text:string }
  | { type:"order.remarks"; id:string; revision:number; text:string }
  | { type:"order.complete"; id:string; revision:number }
+ | { type:"order.dispute"; id:string; revision:number; reason:string }
  | { type:"message"; conversationId:string; text:string }
  | { type:"review"; orderId:string; rating:number; text:string };
 export type RunOptions = { actor?:Actor; actionId?:string; expectedRevision?:number };

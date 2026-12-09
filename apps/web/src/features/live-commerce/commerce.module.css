@@ -173,3 +173,21 @@ dialog.chatActionsDialog {
 .reviewStars:disabled label { cursor: not-allowed; }
 .reviewStars input { position: absolute; width: 1px; min-height: 1px; height: 1px; opacity: 0; }
 .reviewStars label:has(input:focus-visible) { outline: 2px solid var(--accent-ink); }
+
+.orderSheet h2 { font-weight: 700; line-height: 1.25; letter-spacing: -.025em; }
+.orderContents { display: grid; gap: 8px; }
+.orderContents h3 { font-size: 15px; font-weight: 650; }
+.orderContents ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.orderContents li { display: flex; align-items: flex-start; gap: 10px; }
+.orderContents li > span { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 13px; }
+.fulfillment { scroll-margin-block: 84px; }
+.fulfillment .actions { margin-top: 0; }
+.fulfillment form > a { justify-self: start; }
+.attachment, .attachmentDraft { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
+.attachment { color: var(--accent-ink); text-decoration: underline; }
+.attachment svg { flex: 0 0 18px; height: 18px; }
+.attachmentDraft { justify-content: space-between; margin-bottom: 8px; }
+.attachmentDraft > span { min-width: 0; }
+.attachmentDraft button { min-width: 44px; padding: 0; }
+.orderBack { display: inline-flex; min-height: 44px; align-items: center; margin-bottom: 12px; color: var(--accent-ink); font-weight: 650; }
+.resultFiles, .resultFileDraft { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }

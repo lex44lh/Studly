@@ -29,7 +29,7 @@ export default function RulesPage() {
         {getLegalDocumentIndex().map(([id, title]) => (
           <Link key={id} className={styles.linkCard} href={`/rules/${id}`}>
             <span className={styles.cardIcon}><Icon name="book" /></span>
-            <span><strong>{title}</strong>{!published && !preview && <small>Готовится к публикации</small>}</span>
+            <span><strong>{title}</strong></span>
             <Icon name="arrow" />
           </Link>
         ))}

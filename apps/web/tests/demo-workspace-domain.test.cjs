@@ -28,3 +28,17 @@ test('prototype intent names and malformed nested avatar/example metadata are re
 test('incomplete service buffer survives reload without becoming a sellable service and rejects stale writers',()=>{const s=sandbox().register(),actor={id:SELF,role:'performer'};s.act({type:'example.add',example:{id:'e',kind:'link',title:'Работа',url:'https://example.test/work'}},actor);s.act({type:'profile.submit'},actor);s.act({type:'profile.decide',decision:'approved',reason:''},moderator,true);const form={title:'Незакончено',category:'',description:'',included:'',price:'1,',days:'',extras:[],exampleIds:[]};s.act({type:'service.form',key:'new',revision:null,serviceRevision:null,form},actor);const restored=JSON.parse(JSON.stringify(s.state));validateWorkspace(restored);assert.equal(restored.services.length,0);assert.equal(restored.composerDrafts.new.form.price,'1,');assert.throws(()=>s.act({type:'service.form',key:'new',revision:null,serviceRevision:null,form:{...form,title:'stale'}},actor));const input={title:'Готово',category:'Программирование',description:'Описание',included:['Разбор'],price:100000,days:3,extras:[],exampleIds:['e']};assert.throws(()=>s.act({type:'service.save',formRevision:null,input},actor));s.act({type:'service.save',formRevision:1,input},actor);assert.equal(s.state.composerDrafts.new,undefined);assert.equal(s.state.services.length,1);assert.throws(()=>sellable(s.state,s.state.services[0].id));});
 
 test('money formatting preserves each kopeck at the safe-integer boundary',()=>{assert.equal(rubles(Number.MAX_SAFE_INTEGER).replace(/\s/g,''),'90071992547409,91₽');assert.equal(rubles(130010).replace(/\s/g,''),'1300,10₽');assert.equal(rubles(-1),'Сумма недоступна');});
+
+test('buyer opens a dispute only while a delivered result is under review', () => {
+  const s = sandbox().register(), id = order(s);
+  const performer = { id: s.state.orders[0].performerId, role: 'performer' };
+  const dispute = revision => ({ type: 'order.dispute', id, revision, reason: 'Результат не соответствует согласованному составу.' });
+  assert.throws(() => s.act(dispute(0)));
+  s.act({ type: 'order.accept', id, revision: 0 }, performer);
+  s.act({ type: 'order.result', id, revision: 1, text: 'Работа' }, performer);
+  assert.throws(() => s.act(dispute(2), performer));
+  s.act(dispute(2));
+  assert.equal(s.state.orders[0].arbitration.stage, 'open');
+  assert.throws(() => s.act(dispute(3)));
+  assert.throws(() => s.act({ type: 'order.complete', id, revision: 3 }));
+});

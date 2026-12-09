@@ -1,0 +1,45 @@
+.desk, .thread, .form, .inbox { display: grid; gap: 14px; min-width: 0; }
+.desk { margin-block-start: 16px; }
+.desk h2, .desk p { margin: 0; }
+.form label { display: grid; gap: 6px; font-weight: 600; }
+.form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+  resize: vertical;
+}
+.desk :is(.thread, .form) > button { justify-self: start; }
+.inbox ul, .messages { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.ticket, .messages li {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text);
+  text-align: start;
+}
+.ticket { cursor: pointer; font: inherit; }
+.ticket span, .messages time { color: var(--muted); font-size: .85rem; }
+.messages p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.form { max-width: 660px; gap: 16px; }
+.form input {
+  width: 100%; min-width: 0; min-height: 46px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  color: var(--text); font: inherit; font-size: 16px; font-weight: 400;
+}
+.form :is(input, textarea):focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 2px;
+}
+.form > button { margin-top: 4px; }
+.inbox { margin-top: 10px; }
+@media (max-width: 480px) { .desk .form > button { justify-self: stretch; } }

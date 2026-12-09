@@ -11,6 +11,7 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
   const published = getLegalDocument(document);
   const preview = published ? null : getLegalPreviewSections(document);
 
+  if (document === "data-consent" && !published && !preview) notFound();
   const sections = published?.sections ?? preview;
   return (
     <div className={`campus-page ${styles.page}`}>
@@ -19,7 +20,7 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
         <h1 className="page-heading">{info.title}</h1>
         {published ? (
           <p className="page-muted">Редакция {published.version} от <time dateTime={published.effectiveDate}>{published.effectiveDate}</time></p>
-        ) : <p className={styles.status}>{preview ? "Черновик для согласования" : "Готовится к публикации"}</p>}
+        ) : <p className={styles.status}>{preview ? "Черновик для согласования" : "Действующая редакция ещё не опубликована"}</p>}
       </header>
       <article className={`page-panel ${styles.document}`}>
         {sections ? sections.map(section => (
@@ -31,6 +32,7 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
       </article>
       <nav className="page-actions page-section" aria-label="Связанные разделы">
         <Link href="/rules" className="page-button-secondary">Все документы</Link>
+        {document === "privacy" && (published || preview) && <Link href="/rules/data-consent">Согласие на обработку данных профиля</Link>}
       </nav>
     </div>
   );

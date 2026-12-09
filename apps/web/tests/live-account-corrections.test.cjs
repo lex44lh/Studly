@@ -113,6 +113,7 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
     if (name === '@/lib/api/client') return { ApiError, requestKey: () => uuid };
     if (name === '@/lib/data-mode') return { djangoAdminUiEnabled, telegramRegistrationEnabled };
     if (name === './useAccountWriter') return { useAccountWriter: reload => { state.reload = reload; return commands; } };
+    if (name === './PayoutDetails') return { PayoutDetails: () => null };
     if (name === './ProfileLocationFields') return { ProfileLocationFields: () => null };
     return require(name);
   }, moduleValue, moduleValue.exports);
@@ -143,7 +144,7 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
     input, edit(id, value) { input(id).props.onChange({ target: { value } }); renderEditor(); },
     toggleRole(value) { role(value).props.onChange(); renderEditor(); },
     async save() { await find(state.editor, node => node.type === 'form').props.onSubmit({ preventDefault() {} }); renderAccount(); await drain(); renderEditor(); },
-    async discard() { find(state.editor, node => node.type === 'button' && String(node.props.children).startsWith('Загрузить актуальные данные')).props.onClick(); renderAccount(); await drain(); renderEditor(); },
+    async discard() { find(state.editor, node => node.type === 'button' && node.props.children === 'Отменить правки').props.onClick(); renderAccount(); await drain(); renderEditor(); },
     writer() { return find(state.tree, node => node.type === components.ModerationPanel).props.writer; },
     async reread() { commands.refresh(); renderAccount(); await drain(); renderEditor(); },
   };

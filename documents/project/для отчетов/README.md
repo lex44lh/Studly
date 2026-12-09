@@ -12,6 +12,12 @@
 
 ## Сеансы
 
+- [Live: подготовка публикации ветки и передача Виктору — 09.12.2026](git/2026-12-09_19-20_live-publish-handoff.md)
+
+- [Live: интерфейс, вложения, почта и регистрация — 09.12.2026](frontend/api-integration/2026-12-09_15-46_live-ui-and-launch-checks.md)
+
+- [Live: очередь поддержки, спор и возврат — 07.12.2026](frontend/api-integration/2026-12-07_14-00_support-inbox-dispute-and-refund.md)
+
 - [Live: меню чата и выполненная услуга — 07.12.2026](frontend/api-integration/2026-12-07_13-46_chat-actions-and-completed-service.md)
 
 - [Live: чат, уведомления, каталог, профиль и заказ — 07.12.2026](frontend/api-integration/2026-12-07_05-30_live-feedback-orders-chat-profile.md)

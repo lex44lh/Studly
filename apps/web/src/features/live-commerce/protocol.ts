@@ -73,5 +73,6 @@ export function outcomeUnknown(error: unknown): boolean {
 export function allowedOrderActions(order: { buyer: { id: number }; performer: { id: number }; status: string; available_actions: string[] }, userId: number) {
   return order.available_actions.filter(action =>
     action === "cancel" ? order.buyer.id === userId && ["pending_acceptance", "awaiting_payment"].includes(order.status) :
+    action === "complete" ? order.buyer.id === userId && order.status === "review" :
     ["accept", "decline"].includes(action) && order.performer.id === userId && order.status === "pending_acceptance");
 }

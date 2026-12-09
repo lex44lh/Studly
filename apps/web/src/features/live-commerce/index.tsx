@@ -11,7 +11,8 @@ import { Icon } from "@/components/studly/Icon";
 import LiveOwnServices from "@/features/live-services/LiveOwnServices";
 import { servicesClient } from "@/lib/api/services";
 import { money } from "@/lib/api/catalog";
-import { commerceClient, mergeMessages, type Conversation, type Message, type MoneySnapshot, type OrderAction, type OrderV2, type QuoteExtra, type QuoteV2 } from "@/lib/api/commerce";
+import { commerceClient, mergeMessages, messageAttachmentPath, messageFileError, messageFileTypes, type Conversation, type FulfillmentAction, type Message, type MoneySnapshot, type OrderAction, type OrderReview, type OrderV2, type QuoteExtra, type QuoteV2 } from "@/lib/api/commerce";
+import { supportHref } from "@/lib/api/support";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { allowedOrderActions, clearPurchaseIntent, discoverPurchaseIntent, outcomeUnknown, pendingPurchaseStorageKey, savePurchaseIntent, type OrderRole } from "./protocol";
 import { currentMessages, currentOrder, findPurchaseOrder, visibleMessages } from "./reconcile";
@@ -21,13 +22,14 @@ import { useChatPins } from "./chat-pins";
 import { CompletedService } from "./CompletedService";
 import styles from "./commerce.module.css";
 
-const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался", completed: "Выполнен" };
-const paymentLabels = { unpaid: "Не оплачен", registering: "Проверяем платёж", pending: "Ожидает подтверждения банка", declined: "Оплата отклонена", paid: "Оплачен", refunded: "Деньги возвращены", reversed: "Списание отменено банком" };
+const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался", completed: "Выполнен", in_progress: "В работе", review: "Результат на проверке", result_review: "Результат на проверке" };
+const paymentLabels = { unpaid: "Не оплачен", registering: "Проверяем платёж", pending: "Ожидает подтверждения банка", declined: "Оплата отклонена", paid: "Оплачен", part_refund: "Деньги возвращены частично", refunded: "Деньги возвращены", reversed: "Списание отменено банком" };
 function orderLabel(order: OrderV2) {
-  return order.status === "awaiting_payment" && order.payment_status !== "unpaid"
+  return order.status === "awaiting_payment" && order.payment_status === "paid" ? "В работе" :
+    order.status === "awaiting_payment" && order.payment_status !== "unpaid"
     ? paymentLabels[order.payment_status] : statuses[order.status];
 }
-const actions: Record<OrderAction, string> = { accept: "Принять заказ", cancel: "Отменить заказ", decline: "Отказаться от заказа" };
+const actions: Record<OrderAction, string> = { accept: "Принять заказ", cancel: "Отменить заказ", decline: "Отказаться от заказа", complete: "Подтвердить выполнение" };
 const displayMoney = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const shortTime = new Intl.DateTimeFormat("ru-RU", { hour: "2-digit", minute: "2-digit" });
 const outsideNotice = "Оставайтесь в STUDLY. За пределами площадки мы не сможем проверить переписку или помочь с оплатой.";
@@ -218,12 +220,12 @@ function OrdersContent({ initialRole }: { initialRole: OrderRole }) {
 function Pagination({ next, previous, select }: { next: string | null; previous: string | null; select: (url: string) => void }) {
   return <nav className={styles.actions} aria-label="Страницы результатов">{previous && <button className={styles.secondary} type="button" onClick={() => select(previous)}>Предыдущая страница</button>}{next && <button className={styles.secondary} type="button" onClick={() => select(next)}>Следующая страница</button>}</nav>;
 }
-type OrderView = { id: string; serviceId?: string; disputeOpen?: boolean };
+type OrderView = { id: string; serviceId?: string };
 
 export function LiveOrderDetail(props: OrderView) {
   return <LiveAccess><OrderContent key={props.id} {...props} /></LiveAccess>;
 }
-function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
+function OrderContent({ id, serviceId }: OrderView) {
   const viewer = useViewer()!;
   const load = useCallback((signal: AbortSignal) => {
     if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, null);
@@ -241,11 +243,14 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
       <Link href={`/service/${encodeURIComponent(serviceId)}`}>Открыть объявление</Link>
     </Frame>;
   }
-  if (order.status === "completed" && order.closed_at) return <div className={styles.page}><BackButton />
-    <CompletedService key={disputeOpen ? "dispute" : "summary"} initiallyOpen={disputeOpen} title={order.title} description={order.description} number={String(order.id)}
-      openedAt={order.created_at} completedAt={order.closed_at} total={displayMoney.format(Number(order.total_amount))}
-      chat={<OrderChat id={order.id} />} reviewAllowed={order.buyer.id === viewer} />
-  </div>;
+  if (order.status === "completed" && order.closed_at) return <CompletedOrder order={order} viewer={viewer} reload={reload} />;
+  const isBuyer = order.buyer.id === viewer;
+  const legacyReview = !order.fulfillment && order.status === "review";
+  const canDispute = isBuyer && legacyReview;
+  const checkout = isBuyer && order.status === "awaiting_payment" && order.payment_status !== "paid" ? order.payment_checkout_url : undefined;
+  const canRequestHelp = isBuyer && order.payment_status === "paid" && ["awaiting_payment", "in_progress"].includes(order.status);
+  const overdue = order.is_overdue === true;
+  const dueDate = order.due_at ? new Date(order.due_at).toLocaleString("ru-RU", { dateStyle: "long", timeStyle: "short" }) : null;
   const allowed = (allowedOrderActions(order, viewer) as OrderAction[])
     .filter(action => action !== "cancel" || ["unpaid", "declined"].includes(order.payment_status));
   async function change(action: OrderAction, revision: number) {
@@ -266,23 +271,191 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
     }
   }
   return <Frame title={`Заказ №${order.id}`}>
+    <Link href="/orders" className={styles.orderBack}>← К заказам</Link>
     <article className={styles.orderSheet}>
-      <section className={styles.orderSummary}><span className={styles.badge}>{orderLabel(order)}</span><h2>{order.title}</h2><p>{order.description}</p>
-        {!!order.included.length && <div><h3>Что входит</h3><ul>{order.included.map((item, index) => <li key={index}>{item}</li>)}</ul></div>}
+      <section className={styles.orderSummary}><span className={styles.badge}>{orderLabel(order)}</span><h2>{order.title}</h2>
+        {!!order.included.length && <div className={styles.orderContents}><h3>Что входит</h3>
+          <ul>{order.included.map((item, index) => <li key={index}><span aria-hidden="true">✓</span>{item}</li>)}</ul>
+        </div>}
+        {legacyReview && order.result && <div>
+          <h3>Результат работы</h3><p className={styles.completedDescription}>{order.result}</p>
+        </div>}
         <OrderChat id={order.id} />
       </section>
       <section><h2>Стоимость заказа</h2><Snapshot value={order} />
-        <p className={styles.note}>{paymentLabels[order.payment_status]}</p>
-        {order.buyer.id === viewer && order.status === "awaiting_payment" && order.payment_checkout_url &&
-          <a className="page-button" href={order.payment_checkout_url}>{order.payment_status === "unpaid" ? "Оплатить" : "Статус оплаты"}</a>}
-        <div className={styles.actions}>{allowed.map(action => <button type="button" className={action === "accept" ? "page-button" : "page-button-secondary"} disabled={write.busy || write.unknown} key={action} onClick={() => { void change(action, order.revision); }}>{actions[action]}</button>)}</div>
+        {dueDate && canRequestHelp && <p className={styles.muted}>Срок сдачи {dueDate}</p>}
+        {orderLabel(order) !== paymentLabels[order.payment_status] &&
+          (order.payment_status !== "unpaid" || (isBuyer && !["cancelled", "declined"].includes(order.status) && !checkout)) &&
+          <p className={styles.note}>{paymentLabels[order.payment_status]}{Number(order.refunded_amount) > 0 &&
+            ` · ${displayMoney.format(Number(order.refunded_amount))}`}</p>}
+        {checkout && <a className="page-button" href={checkout}>{order.payment_status === "unpaid" ? "Оплатить" : "Статус оплаты"}</a>}
+        {(canDispute || canRequestHelp || allowed.length > 0) && <div className={styles.actions}>
+          {canDispute && <Link className="page-button-secondary" href={supportHref("order_dispute", order.id)}>Открыть спор</Link>}
+          {canRequestHelp && <Link className="page-button-secondary" href={supportHref(overdue ? "refund_request" : "general", order.id)}>
+            {overdue ? "Запросить возврат" : "Исполнитель не отвечает"}
+          </Link>}
+          {allowed.map(action => <button type="button" className={action === "accept" ? "page-button" : "page-button-secondary"} disabled={write.busy || write.unknown} key={action} onClick={() => { void change(action, order.revision); }}>{actions[action]}</button>)}</div>}
         {write.unknown && intent && <button type="button" className="page-button-secondary" disabled={write.busy} onClick={() => { void change(intent.action, intent.revision); }}>Повторить: {actions[intent.action].toLowerCase()}</button>}
         <WriteError error={write.error instanceof ApiError && write.error.status === 409 ? null : write.error} unknown={write.unknown} />
         {write.error instanceof ApiError && write.error.status === 409 && <p className={styles.note} role="status">Заказ изменился. Проверьте текущий статус.</p>}
       </section>
     </article>
-    <Link href="/orders" className="page-button-secondary">Все заказы</Link>
+    {order.fulfillment && <OrderFulfillment order={order} viewer={viewer} onChanged={value => {
+      setUpdated(value);
+      reload();
+    }} />}
   </Frame>;
+}
+const fulfillmentLabels: Record<FulfillmentAction, string> = {
+  submit: "Передать результат", complete: "Подтвердить выполнение", dispute: "Открыть спор", review: "Опубликовать отзыв",
+};
+
+function OrderFulfillment({ order, viewer, onChanged }: { order: OrderV2; viewer: number; onChanged: (order: OrderV2) => void }) {
+  const write = useWrite(`fulfillment:${order.id}`);
+  const [action, setAction] = useState<FulfillmentAction | null>(null);
+  const [text, setText] = useState("");
+  const [attachmentPending, setAttachmentPending] = useState(false);
+  const fulfillment = order.fulfillment;
+  const available = fulfillment?.actions.filter(item => item === "submit" ? order.performer.id === viewer :
+    item !== "review" && order.buyer.id === viewer) ?? [];
+  if (!fulfillment || (!fulfillment.submitted_at && !fulfillment.dispute && !available.length)) return null;
+  const active = action && available.includes(action) ? action : null;
+  return <section className={`${styles.panel} ${styles.fulfillment}`} id="order-result" aria-labelledby="order-result-title">
+    <h2 id="order-result-title">{fulfillment.submitted_at ? "Результат работы" : "Результат заказа"}</h2>
+    {fulfillment.submitted_at && fulfillment.result_text && <p className={styles.completedDescription}>{fulfillment.result_text}</p>}
+    {fulfillment.dispute && <p role="status">Спор №{fulfillment.dispute.id} · {fulfillment.dispute.status === "closed" ? "закрыт" : "на рассмотрении"}</p>}
+    {!active && available.length > 0 && <div className={styles.actions}>
+      {available.map(item => <button key={item} type="button" className="page-button-secondary"
+        disabled={write.busy || write.unknown} onClick={() => { setText(""); setAction(item); }}>{fulfillmentLabels[item]}</button>)}
+    </div>}
+    {active && <form className={styles.stack} onSubmit={async event => {
+      event.preventDefault();
+      if (attachmentPending || (active !== "complete" && !text.trim())) return;
+      const body = active === "complete" ? {} : { text: text.trim() };
+      const result = await write.run(JSON.stringify([active, body]), async (key, signal) => {
+        await commerceClient.fulfill(order.id, active, body, key, signal);
+        return currentOrder(order.id, viewer, signal);
+      });
+      if (result?.ok && result.value.buyer.id === order.buyer.id && result.value.performer.id === order.performer.id) {
+        setAction(null);
+        setText("");
+        onChanged(result.value);
+      }
+    }}>
+      {active === "complete" ? <p>Подтвердите, что приняли результат.</p> :
+        <label className={styles.field}>{active === "submit" ? "Комментарий к результату" : "Что не устроило в результате?"}
+          <textarea className={styles.textarea} rows={4} maxLength={4000} value={text} required
+            disabled={write.busy || write.unknown} onChange={event => setText(event.target.value)} />
+        </label>}
+      {active === "submit" && <OrderResultFiles orderId={order.id} viewer={viewer} onPendingChange={setAttachmentPending} />}
+      <div className={styles.actions}>
+        <button type="submit" className="page-button" disabled={write.busy || attachmentPending || (active !== "complete" && !text.trim())}>
+          {write.unknown ? "Повторить отправку" : fulfillmentLabels[active]}
+        </button>
+        <button type="button" className="page-button-secondary" disabled={write.busy || write.unknown} onClick={() => { setAttachmentPending(false); setAction(null); }}>Отмена</button>
+      </div>
+      <WriteError error={write.error} unknown={write.unknown} />
+    </form>}
+  </section>;
+}
+function OrderResultFiles({ orderId, viewer, onPendingChange }: {
+  orderId: number;
+  viewer: number;
+  onPendingChange: (pending: boolean) => void;
+}) {
+  const conversation = useLiveResource(`order-result-conversation:${orderId}`, signal => commerceClient.orderConversation(orderId, signal));
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState<Message[]>([]);
+  const input = useRef<HTMLInputElement>(null);
+  const write = useWrite(`order-result-files:${orderId}`);
+  const chat = conversation.data;
+  if (!chat) return <LiveState error={conversation.error} loading={conversation.loading} retry={conversation.reload} />;
+  if (!chat.participant_ids.includes(viewer) || chat.can_send === false) return null;
+
+  async function send() {
+    if (!chat || !file) return;
+    const result = await write.run(JSON.stringify([file.name, file.size, file.lastModified]), async (key, signal) => {
+      const receipt = await commerceClient.send(chat.id, key, "", signal, file);
+      const messages = await currentMessages(chat.id, viewer, receipt, signal);
+      const message = messages.find(row => row.id === receipt.id && row.sender_id === viewer && row.attachment);
+      if (!message) throw new ApiError(502, null);
+      return message;
+    });
+    if (result?.ok) {
+      setSent(current => [...current, result.value]);
+      setFile(null);
+      onPendingChange(false);
+    }
+  }
+
+  return <div className={styles.resultFiles}>
+    {sent.map(message => message.status === "held" ?
+      <p key={message.id} className={styles.muted} role="status">Файл ожидает проверки в переписке.</p> :
+      <a key={message.id} className={styles.attachment} download href={messageAttachmentPath(chat.id, message.attachment!.id)}>
+        <Icon name="paperclip" />{message.attachment!.filename}
+      </a>)}
+    <input ref={input} type="file" hidden accept={messageFileTypes.join(",")} onChange={event => {
+      const selected = event.currentTarget.files?.[0];
+      event.currentTarget.value = "";
+      if (!selected) return;
+      const failure = messageFileError(selected);
+      setError(failure);
+      if (!failure) {
+        setFile(selected);
+        onPendingChange(true);
+      }
+    }} />
+    <div className={styles.actions}>
+      <button className="page-button-secondary" type="button" disabled={write.busy || write.unknown}
+        onClick={() => input.current?.click()}><Icon name="paperclip" />Прикрепить файл</button>
+    </div>
+    {file && <div className={styles.resultFileDraft}>
+      <span>{file.name}</span>
+      <div className={styles.actions}>
+        <button className="page-button-secondary" type="button" disabled={write.busy}
+          onClick={() => { void send(); }}>{write.unknown ? "Повторить отправку" : "Отправить файл в чат заказа"}</button>
+        <button className="page-button-secondary" type="button" disabled={write.busy || write.unknown}
+          onClick={() => { setFile(null); onPendingChange(false); }}>Убрать файл</button>
+      </div>
+    </div>}
+    {error && <p className={styles.error} role="alert">{error}</p>}
+    <WriteError error={write.error} unknown={write.unknown} />
+  </div>;
+}
+function CompletedOrder({ order, viewer, reload }: { order: OrderV2; viewer: number; reload: () => void }) {
+  const write = useWrite(`order-review:${order.id}`);
+  const [published, setPublished] = useState<OrderReview | null>(null);
+  const [intent, setIntent] = useState<{ review: OrderReview; revision: number } | null>(null);
+  const review = order.fulfillment?.review ?? order.review;
+  const canReview = order.buyer.id === viewer && (order.fulfillment
+    ? order.fulfillment.actions.includes("review") : order.can_review === true);
+  async function publish(review: OrderReview) {
+    if ((!canReview && !write.unknown) || published || order.fulfillment?.review || order.review) return;
+    const pending = write.unknown && intent ? intent : { review, revision: order.revision };
+    setIntent(pending);
+    const response = await write.run(JSON.stringify(pending), async (key, signal) => {
+      if (order.fulfillment) await commerceClient.fulfill(order.id, "review", pending.review, key, signal);
+      else await commerceClient.publishReview(order.id, pending.revision, key, pending.review, signal);
+      try {
+        const updated = await currentOrder(order.id, viewer, signal);
+        const current = updated.fulfillment?.review ?? updated.review;
+        if (!current) throw new Error("Сервер пока не вернул опубликованный отзыв.");
+        return current;
+      } catch {
+        throw new Error("Проверяем, опубликован ли отзыв.");
+      }
+    });
+    if (response?.ok) { setPublished(response.value); setIntent(null); }
+    else if (response && response.error instanceof ApiError && response.error.status === 409) reload();
+  }
+  return <div className={styles.page}><BackButton />
+    <CompletedService title={order.title} description={order.included.join("\n")} number={String(order.id)}
+      openedAt={order.created_at} completedAt={order.closed_at ?? undefined} total={displayMoney.format(Number(order.total_amount))}
+      chat={<OrderChat id={order.id} />} reviewAllowed={order.buyer.id === viewer} review={review ?? published ?? undefined}
+      busy={write.busy} retry={write.unknown} onPublish={canReview || write.unknown ? publish : undefined}
+      error={review || published ? undefined : <WriteError error={write.error} unknown={write.unknown} />} />
+  </div>;
 }
 function OrderChat({ id }: { id: number }) {
   const load = useCallback((signal: AbortSignal) => commerceClient.orderConversation(id, signal), [id]);
@@ -302,8 +475,13 @@ function ConversationsContent() {
       const row = pageRows.get(id) ?? (!cursor ? await commerceClient.conversation(id, signal).catch(() => undefined) : undefined);
       return row?.participant_ids.includes(viewer) ? row : undefined;
     }));
-    const rows = [...pinnedRows.filter((row): row is Conversation => row !== undefined),
-      ...visible.filter(row => !pinned.includes(row.id))];
+    const rows = [...new Map([...pinnedRows.filter((row): row is Conversation => row !== undefined), ...visible]
+      .map(row => [row.id, row])).values()].sort((a, b) => {
+        const isPinned = (row: Conversation) => row.pinned ?? pinned.includes(row.id);
+        const activity = (row: Conversation) =>
+          Date.parse(row.last_message?.created_at ?? row.updated_at ?? row.created_at) || Date.parse(row.created_at);
+        return Number(isPinned(b)) - Number(isPinned(a)) || activity(b) - activity(a);
+      });
     const serviceIds = [...new Set(rows.map(row => row.service_id))];
     const [services, orders] = await Promise.all([
       serviceIds.length ? servicesClient.list(new URLSearchParams({ ids: serviceIds.join(",") }).toString(), signal).catch(() => undefined) : undefined,
@@ -311,7 +489,7 @@ function ConversationsContent() {
     ]);
     return { page, rows, services: services?.results ?? [], orders: orders?.results ?? [] };
   }, [cursor, viewer, pinned]);
-  const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}:${pinned.join(",")}`, load, 15000);
+  const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}:${pinned.join(",")}`, load, 4000);
   return <Frame title="Сообщения" back>{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
     {!data.rows.length && <p className={styles.empty}>Переписок пока нет.</p>}
     <ul className={styles.list}>{data.rows.map(row => {
@@ -323,7 +501,7 @@ function ConversationsContent() {
         <span className={styles.chatThumbnail} aria-hidden="true">
           <CampusServiceCover category={service?.category} className={styles.chatCover} />
         </span>
-        <span className={styles.chatRowTitle}><strong>{row.title}</strong><small>{row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги"}</small>{pinned.includes(row.id) && <span className={styles.chatPinned}>Закреплён</span>}</span>
+        <span className={styles.chatRowTitle}><strong>{row.peer?.display_name || row.title}</strong><small>{row.last_message?.text || (row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги")}</small>{(row.pinned ?? pinned.includes(row.id)) && <span className={styles.chatPinned}>Закреплён</span>}</span>
         {price && <strong className={styles.chatPrice}>{displayMoney.format(Number(price))}</strong>}
       </Link></li>;
     })}</ul>
@@ -375,6 +553,8 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
   const participant = order?.performer.id === other ? order?.performer : order?.buyer.id === other ? order?.buyer : service?.performer.id === other ? service?.performer : undefined;
   const price = orderId ? order?.total_amount : service?.price_amount;
   const completedHref = order?.status === "completed" ? `/service/${order.service_id}?order=${order.id}` : undefined;
+  const disputeHref = order?.buyer.id === viewer ? (order.fulfillment?.actions.includes("dispute")
+    ? `/orders/${order.id}#order-result` : order.status === "review" ? supportHref("order_dispute", order.id) : undefined) : undefined;
   const serviceHref = completedHref ?? (service ? `/service/${service.id}` : undefined);
   const history = useRef<{ rows: Message[]; anchor?: string }>({ rows: [] });
   const load = useCallback(async (signal: AbortSignal) => {
@@ -386,7 +566,10 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
   const { data, error, loading, reload } = useLiveResource(`messages:${id}`, load, 4000);
   const [sent, setSent] = useState<Message[]>([]);
   const [text, setText] = useState("");
-  const [attachmentHelp, setAttachmentHelp] = useState(false);
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const [fileError, setFileError] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const canSend = conversation.can_send !== false;
   const write = useWrite(`message:${id}`);
   const following = useRef(true);
   const chat = useRef<HTMLElement>(null);
@@ -430,9 +613,10 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     if (following.current && viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [lastSequence, order?.revision]);
   async function send() {
-    if (!data || !text.trim() || text.length > 4000 || write.busy) return;
-    const result = await write.run(`${id}:${text}`, async (key, signal) => {
-      const receipt = await commerceClient.send(id, key, text, signal);
+    if (!data || !canSend || (!text.trim() && !attachment) || text.length > 4000 || write.busy) return;
+    const signature = JSON.stringify([text, attachment?.name, attachment?.size, attachment?.lastModified]);
+    const result = await write.run(signature, async (key, signal) => {
+      const receipt = await commerceClient.send(id, key, text, signal, attachment ?? undefined);
       try { return await currentMessages(id, viewer, receipt, signal); }
       catch { throw new Error("Проверяем, было ли сообщение отправлено."); }
     });
@@ -440,6 +624,8 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
       following.current = true;
       setSent(previous => mergeMessages(previous, result.value, id, viewer));
       setText("");
+      setAttachment(null);
+      setFileError("");
     }
   }
   return <section ref={chat} className={styles.chatScreen} aria-label="Переписка">
@@ -451,7 +637,7 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
           : <p>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</p>}
       </div>
       <ChatActions id={id} viewer={viewer} profileHref={participantProfile}
-        disputeHref={completedHref ? `${completedHref}&dispute=1#order-review` : undefined} />
+        disputeHref={disputeHref} />
     </header>
     <div className={styles.chatScroll} ref={stream} onScroll={event => {
       const target = event.currentTarget;
@@ -469,7 +655,10 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
             const mine = message.sender_id === viewer;
             const held = message.status === "held";
             return <li key={message.id} className={mine ? styles.chatMine : styles.chatOther}>
-              <div className={styles.chatBubble}><p>{message.text}</p><time dateTime={message.created_at}>{shortTime.format(new Date(message.created_at))}</time></div>
+              <div className={styles.chatBubble}>{message.text && <p>{message.text}</p>}
+                {!held && message.attachment && <a className={styles.attachment} download
+                  href={messageAttachmentPath(id, message.attachment.id)}><Icon name="paperclip" />{message.attachment.filename}</a>}
+                <time dateTime={message.created_at}>{shortTime.format(new Date(message.created_at))}</time></div>
               {(!mine && asksToLeave(message.text)) && <p className={styles.chatNotice}>{outsideNotice}</p>}
               {held && mine && <div className={styles.chatNotice}><p>Сообщение не доставлено. {message.warning || outsideNotice}</p><HeldAppeal message={message} /></div>}
             </li>;
@@ -481,15 +670,29 @@ function MessageStream({ conversation, viewer }: { conversation: Conversation; v
     </div>
     <form className={styles.chatComposer} onSubmit={event => { event.preventDefault(); void send(); }}>
       {asksToLeave(text) && <p className={styles.chatNotice} role="status">{outsideNotice}</p>}
-      {attachmentHelp && <p className={styles.muted} role="status">Вложения в чате пока недоступны.</p>}
+      {fileError && <p className={styles.error} role="alert">{fileError}</p>}
+      {attachment && <div className={styles.attachmentDraft}>
+        <span>{attachment.name}</span>
+        <button type="button" className={styles.secondary} disabled={write.busy || write.unknown}
+          onClick={() => setAttachment(null)} aria-label="Убрать вложение"><Icon name="close" /></button>
+      </div>}
       <div className={styles.composerRow}>
-        <button type="button" className="page-button-secondary" aria-label="Прикрепить файл" aria-expanded={attachmentHelp} onClick={() => setAttachmentHelp(value => !value)}><Icon name="paperclip" /></button>
-        <textarea className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={write.busy || write.unknown} onChange={event => setText(event.target.value)} onKeyDown={event => {
+        <input ref={fileInput} type="file" hidden accept={messageFileTypes.join(",")} onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (!file) return;
+          const error = messageFileError(file);
+          setFileError(error);
+          if (!error) setAttachment(file);
+        }} />
+        <button id="chat-attachments" type="button" className="page-button-secondary" aria-label="Прикрепить файл"
+          disabled={!canSend || write.busy || write.unknown} onClick={() => fileInput.current?.click()}><Icon name="paperclip" /></button>
+        <textarea className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={!canSend || write.busy || write.unknown} onChange={event => setText(event.target.value)} onKeyDown={event => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.preventDefault();
           if (!event.repeat) event.currentTarget.form?.requestSubmit();
         }} />
-        <button className="page-button" type="submit" disabled={!data || !text.trim() || write.busy} aria-label={write.unknown ? "Повторить отправку" : "Отправить"}><Icon name="arrow" /></button>
+        <button className="page-button" type="submit" disabled={!data || !canSend || (!text.trim() && !attachment) || write.busy} aria-label={write.unknown ? "Повторить отправку" : "Отправить"}><Icon name="arrow" /></button>
       </div>
       <WriteError error={write.error} unknown={write.unknown} />
     </form>

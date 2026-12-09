@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRef, useState } from "react";
+import { supportHref } from "@/lib/api/support";
 import { useChatPins } from "./chat-pins";
 import styles from "./commerce.module.css";
 
@@ -30,7 +31,7 @@ export function ChatActions({ id, viewer, profileHref, disputeHref }: {
         <div className={styles.chatActionsHeading}><h2 id={title}>Действия с чатом</h2>
           <button type="button" className={styles.chatMore} aria-label="Закрыть" onClick={close}>×</button>
         </div>
-        <Link href="/help#help-operator" onClick={close}>Пожаловаться</Link>
+        <Link href={supportHref("chat_report", undefined, id)} onClick={close}>Пожаловаться</Link>
         {profileHref ? <Link href={profileHref} onClick={close}>Открыть профиль</Link>
           : <button type="button" disabled>Открыть профиль</button>}
         <button type="button" onClick={() => { if (toggle(id)) close(); else setPinFailed(true); }}>

@@ -130,9 +130,9 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         <section className="results" aria-labelledby="results-title" aria-busy={!demoMode && !data && !error}>
           <div className="results-toolbar">
             <div>
-              <h2 className="results-title" id="results-title">Услуги</h2>
+              <h2 className="sr-only" id="results-title">Услуги</h2>
               <span className="results-count" aria-live="polite">
-                {demoMode ? `Найдено: ${filteredServices.length}` : data ? `Всего: ${data.count}` : error ? "Не удалось загрузить услуги" : "Загрузка…"}
+                {demoMode ? `Всего: ${filteredServices.length}` : data ? `Всего: ${data.count}` : error ? "Не удалось загрузить услуги" : "Загрузка…"}
               </span>
             </div>
             <div className="toolbar-actions">

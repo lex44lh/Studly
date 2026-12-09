@@ -59,3 +59,7 @@
 @media (max-width: 700px) { .screen { padding-top: 0; } .eyebrow { font-size: 10px; margin-bottom: 13px; } .panel { padding: 24px 20px; border-radius: 18px; } .title { font-size: 29px; } .intro { font-size: 14px; margin-bottom: 22px; } .progress { margin-bottom: 24px; } }
 @media (max-width: 380px) { .panel { padding: 20px 16px; } .title { font-size: 26px; } .role { padding: 16px 12px; gap: 10px; grid-template-columns: 34px minmax(0,1fr) 20px; } .role .roleIcon { width: 34px; height: 38px; border-radius: 9px; } .role strong { font-size: 15px; } .role small { font-size: 11px; } }
 @media (prefers-reduced-motion: reduce) { .role { transition: none; } }
+.legalChecks { min-width: 0; display: grid; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+.legalChecks label { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; }
+.legalChecks input { width: 20px; height: 20px; flex: none; accent-color: var(--accent); margin: 3px 0 0; }
+.legalChecks a { color: var(--accent-ink); text-decoration: underline; }

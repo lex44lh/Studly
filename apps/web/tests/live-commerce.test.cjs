@@ -79,6 +79,41 @@ test('action, events, discussions, order conversation and appeals use their actu
   assert.deepEqual(JSON.parse(writes[2].body), { revision: 2, request_key: K, reason: 'Ошибка' });
   assert.ok(calls.some(x => x.url === '/api/v1/orders/12/events/')); assert.ok(calls.some(x => x.url === '/api/v1/orders/12/conversation/'));
 });
+test('a chat attachment sends multipart bytes and exposes only the matching protected download path', async () => {
+  const file = new File(['test data'], 'brief.pdf', { type: 'application/pdf' });
+  const reply = { ...message(), text: '', attachment: { id: V, filename: file.name, size: file.size, content_type: file.type } };
+  const writes = [];
+  global.fetch = async (url, options) => {
+    if (url.endsWith('/csrf/')) return json({ csrf_token: 'token' });
+    writes.push({ url, options });
+    return json(reply);
+  };
+  assert.deepEqual(await client.send(U, K, '', undefined, file), reply);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].url, `/api/v1/conversations/${U}/messages/`);
+  const { headers, body } = writes[0].options;
+  assert.equal(headers['Content-Type'], undefined);
+  assert.equal(body.get('file').name, 'brief.pdf');
+  assert.equal(body.get('client_message_id'), K);
+  assert.equal(body.has('text'), false);
+  assert.equal(api.messageAttachmentPath(U, V), `/api/v1/conversations/${U}/attachments/${V}/`);
+  assert.throws(() => api.messageAttachmentPath(U, 'outside.invalid'), error => error.status === 404);
+  await assert.rejects(client.send(U, K, '', undefined, new File(['x'], 'app.html')), error => error.status === 400);
+  assert.equal(writes.length, 1);
+});
+
+test('published fulfillment routes keep server result and do not synthesize an order status', async () => {
+  const delivered = { ...order(), status: 'result_review', payment_status: 'paid', available_actions: [],
+    fulfillment: { actions: ['complete', 'dispute'], result_text: 'Итог', submitted_at: order().created_at } };
+  global.fetch = async (url, options) => {
+    if (url.endsWith('/csrf/')) return json({ csrf_token: 'token' });
+    assert.equal(url, '/api/v2/orders/12/fulfillment/submit/');
+    assert.deepEqual(JSON.parse(options.body), { text: 'Итог', request_key: K });
+    return json(delivered);
+  };
+  assert.equal((await client.fulfill(12, 'submit', { text: 'Итог' }, K)).fulfillment.result_text, 'Итог');
+  assert.throws(() => api.readOrder({ ...delivered, fulfillment: { actions: ['unknown'] } }), error => error.status === 502);
+});
 test('cursor URLs preserve encoded cursor and reject cross-resource/version pagination', async () => {
   const calls = [];
   global.fetch = async (url, options) => { calls.push({ url, ...options }); return json({ next: null, previous: null, results: [message()] }); };
@@ -302,7 +337,7 @@ test('a completed purchase card requires the server close time, matching service
   assert.match(h.html(), /Выполнено/);
   assert.match(h.html(), /Завершён/);
   assert.equal(button(tree, 'Опубликовать').props.disabled, true);
-  assert.equal(button(tree, 'Открыть спор').props.type, 'button');
+  assert.doesNotMatch(h.html(), /Открыть спор/);
   tree = h.mount('LiveOrderDetail', { id: '12', serviceId: '43' });
   assert.doesNotMatch(h.html(), /Сохранённые условия/);
   assert.equal(button(tree, 'Опубликовать'), undefined);
@@ -310,6 +345,40 @@ test('a completed purchase card requires the server close time, matching service
   h.mount('LiveOrderDetail', { id: '12', serviceId: '42' });
   assert.match(h.html(), /Нет доступа/);
   assert.doesNotMatch(h.html(), /Сохранённые условия/);
+});
+test('paid orders without a result offer support, and delivered work offers a dispute before completion', () => {
+  freshStorage(); const h = uiHarness();
+  const paid = { ...order(), status: 'in_progress', payment_status: 'paid', due_at: '2000-01-01T10:00:00Z', is_overdue: true };
+  h.resources.set('order:12', paid);
+  h.mount('LiveOrderDetail', { id: '12' });
+  assert.match(h.html(), /topic=refund_request&amp;order=12#help-operator/);
+  assert.doesNotMatch(h.html(), /Открыть спор|Опубликовать/);
+  h.resources.set('order:12', { ...paid, status: 'review', result: 'Переданный результат', available_actions: ['complete'] });
+  h.rerender();
+  assert.match(h.html(), /topic=order_dispute&amp;order=12#help-operator/);
+  assert.match(h.html(), /Переданный результат|Подтвердить выполнение/);
+  assert.doesNotMatch(h.html(), /Запросить возврат|Опубликовать/);
+  h.auth.state = { status: 'authenticated', user: { id: 7 } };
+  h.rerender();
+  assert.doesNotMatch(h.html(), /Открыть спор|Подтвердить выполнение/);
+});
+test('support list and ticket detail reject a foreign owner and a cursor from another resource', async () => {
+  const { supportClient, parseSupportIntent } = apiLoad(path.join(root, 'lib/api/support.ts'));
+  const signal = new AbortController().signal;
+  const ticket = { id: 21, owner_id: 7, order_id: 12, category: 'refund_request', status: 'open',
+    subject: 'Тестовое обращение', updated_at: '2026-10-27T10:00:00Z' };
+  const lastFetch = global.fetch;
+  try {
+    global.fetch = async () => json(page([ticket]));
+    await assert.rejects(supportClient.list('user', 9, null, signal), error => error.status === 502);
+    const operator = await supportClient.list('operator', 9, null, signal);
+    assert.equal(operator.results[0].id, 21);
+    await assert.rejects(supportClient.list('user', 9, '/api/v1/staff/support-tickets/?page=2', signal), error => error.status === 502);
+    global.fetch = async () => json({ ...ticket, messages: [], can_reply: true });
+    await assert.rejects(supportClient.detail('user', 9, 21, signal), error => error.status === 502);
+    assert.deepEqual(parseSupportIntent('order_dispute', ['12']), { category: 'general', order_id: null });
+    assert.deepEqual(parseSupportIntent('order_dispute', '12'), { category: 'order_dispute', order_id: 12 });
+  } finally { global.fetch = lastFetch; }
 });
 test('orders role selector reflects the route-supplied role and never infers participant identity from it', () => {
   for (const role of ['customer', 'performer', 'all']) {

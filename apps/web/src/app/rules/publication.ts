@@ -1,9 +1,10 @@
 const documentTitles = {
   "user-agreement": "Пользовательское соглашение",
-  offer: "Условия заказа и оферта",
+  offer: "Условия заказа",
   "payment-and-refunds": "Оплата, отмена и возврат",
   privacy: "Политика обработки персональных данных",
   "performer-terms": "Условия для исполнителей",
+  "data-consent": "Согласие на обработку персональных данных",
 } as const;
 
 type DocumentId = keyof typeof documentTitles;
@@ -14,6 +15,7 @@ const documentDescriptions: Record<DocumentId, string> = {
   "payment-and-refunds": "Когда доступны платежи и как действовать при отмене или обращении за возвратом.",
   privacy: "Какие персональные данные обрабатывает STUDLY и как обратиться по вопросам их обработки.",
   "performer-terms": "Требования к исполнителям, размещению предложений и модерации.",
+  "data-consent": "Обработка добровольно предоставленных сведений профиля.",
 };
 
 export function getLegalDocumentInfo(slug: string) {
@@ -46,7 +48,7 @@ export function getApprovedLegalPublication(): LegalPublication | null {
 }
 
 export function getLegalDocumentIndex() {
-  return Object.entries(documentTitles);
+  return Object.entries(documentTitles).filter(([id]) => id !== "data-consent");
 }
 
 export function getLegalDocument(slug: string) {

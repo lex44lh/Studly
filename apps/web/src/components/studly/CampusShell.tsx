@@ -111,14 +111,14 @@ export function CampusShell({ children, skipLabel = "Перейти к ката�
         {!onboarding && !administration && <nav className="desktop-nav" aria-label="Основная навигация">{navigation.slice(0, 4).map(item => <Link key={item.href} href={item.href} className={`nav-item${item.href === activeHref ? " is-active" : ""}`} aria-current={currentFor(item.href)}>{item.label}</Link>)}</nav>}
         <div className="header-actions">
           {demoMode && <span className="demo-label" title="Демонстрационные данные. Реальных заказов и платежей нет.">ДЕМО</span>}
-          {!onboarding && !administration && <Link href="/create-service" className="publish-btn">Предложить услугу</Link>}
+          {!onboarding && !administration && <Link href="/notifications" className="icon-btn" aria-label="Уведомления" title="Уведомления" aria-current={pathname === "/notifications" ? "page" : undefined}><Icon name="bell" /></Link>}
           <button type="button" className="icon-btn theme-toggle" onClick={toggleTheme} aria-label="Переключить светлую и тёмную тему"><span className="theme-light-icon"><Icon name="moon" /></span><span className="theme-dark-icon"><Icon name="sun" /></span></button>
-          <button type="button" className="icon-btn menu-toggle" onClick={() => { menu.current?.showModal(); setMenuOpened(true); }} aria-label="Открыть меню"><Icon name="menu" /></button>
+          <button type="button" className="icon-btn menu-toggle" onClick={() => { menu.current?.showModal(); menu.current?.focus(); setMenuOpened(true); }} aria-label="Открыть меню"><Icon name="menu" /></button>
         </div>
       </header>
       <main className="workspace" id="campus-content" tabIndex={-1}>{children}</main>
       {!onboarding && !administration && <nav className="bottom-nav" aria-label="Нижняя навигация">{navigation.map(item => <Link key={item.href} href={item.href} className={`bottom-item${item.href === activeHref ? " is-active" : ""}`} aria-current={currentFor(item.href)}><Icon name={item.icon} /><span>{item.label}</span></Link>)}</nav>}
-      <dialog ref={menu} className="menu-dialog" onClose={() => setMenuOpened(false)} aria-labelledby="campus-menu-title" onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
+      <dialog ref={menu} className="menu-dialog" tabIndex={-1} onClose={() => setMenuOpened(false)} aria-labelledby="campus-menu-title" onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
         <div className="dialog-inner"><div className="dialog-heading"><h2 id="campus-menu-title">Меню STUDLY</h2><button type="button" className="icon-btn" aria-label="Закрыть меню" onClick={() => menu.current?.close()}><Icon name="close" /></button></div>
           {(onboarding || administration) && <nav className="menu-links" aria-label="Основные страницы">{navigation.slice(0, 4).map(({ href, label }) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>}
           <h3 className="campus-menu-subtitle">Мой аккаунт</h3>
