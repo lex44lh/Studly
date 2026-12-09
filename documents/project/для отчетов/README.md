@@ -12,6 +12,12 @@
 
 ## Сеансы
 
+- [Live: правки чата, профиля, каталога и кабинета — 10.12.2026](frontend/api-integration/2026-12-10_02-18_live-feedback.md)
+
+- [Live: кнопка запроса возврата после дедлайна — 10.12.2026](frontend/api-integration/2026-12-10_00-37_refund-deadline.md)
+
+- [Live: перенос правок на исходники рабочего Frontend — 10.12.2026](frontend/api-integration/2026-12-10_00-05_live-server-reconciliation.md)
+
 - [Live: подготовка публикации ветки и передача Виктору — 09.12.2026](git/2026-12-09_19-20_live-publish-handoff.md)
 
 - [Live: интерфейс, вложения, почта и регистрация — 09.12.2026](frontend/api-integration/2026-12-09_15-46_live-ui-and-launch-checks.md)

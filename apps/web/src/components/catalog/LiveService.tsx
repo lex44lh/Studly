@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { apiMutation } from "@/lib/api/client";
 import { money } from "@/lib/api/catalog";
 import { servicesClient, type ServiceV2 } from "@/lib/api/services";
 import { useAuth } from "@/context/AuthContext";
@@ -23,6 +24,13 @@ function ServiceContent({ service }: { service: ServiceV2 }) {
   const own = state.status === "authenticated" && state.user?.id === service.performer.id;
   const unavailable = service.is_demo ? "Обсуждение и оформление демонстрационной услуги через Live недоступны." : own ? "Нельзя заказать или открыть обсуждение собственной услуги." : "";
   const id = String(service.id);
+  const canRecord = state.status === "authenticated" && !own && !service.is_demo;
+  useEffect(() => {
+    if (!canRecord) return;
+    const request = new AbortController();
+    void apiMutation(`services/${id}/views/`, "POST", undefined, request.signal, 2).catch(() => {});
+    return () => request.abort();
+  }, [id, canRecord, state.user?.id]);
   return <ServiceDetail isDemoMode={false} service={{
     id: service.id, title: service.title, description: service.description,
     price: money(service.price_amount, service.currency), duration: `${service.duration_days} дн.`,

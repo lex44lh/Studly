@@ -31,5 +31,5 @@ export function draftFields(form: ServiceForm): Omit<ServiceDraftInput, "request
     }) };
 }
 export const serviceStatus: Record<OwnService["status"], string> = {
-  draft: "Черновик", pending: "На модерации", published: "Опубликована", rejected: "Отклонена", changes: "Требуются изменения",
+  draft: "Черновик", pending: "На модерации", published: "Опубликована", rejected: "Отклонена", changes: "Требуются изменения", archived: "Снята с публикации",
 };

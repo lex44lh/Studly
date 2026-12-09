@@ -216,15 +216,16 @@ function find(tree, predicate) {
   const result = visit(tree); assert.ok(result, 'Expected an actual component control'); return result;
 }
 function profileHarness() {
-  const runtime = hookRuntime(); const calls = []; let snapshot = { account: account(), moderation: moderation() }; let tree;
+  const runtime = hookRuntime(); const calls = []; const uploads = []; let snapshot = { account: account(), moderation: moderation() }; let tree;
   const writer = { blocked: false, refresh() {}, async execute(work) { try { await work(new AbortController().signal); return true; } catch { return false; } } };
   const overrides = name => name === 'react' ? runtime.hooks : name === '@/lib/api/registration' ? { ...registrationApi, registrationClient: {
     async save(patch) { calls.push(patch); if (patch.performer_revision !== snapshot.moderation.revision) throw new ApiError(409, null); return snapshot.account.registration; },
+    async uploadAvatar(file) { uploads.push(file); },
   } } : name === '@/lib/api/account' ? { ...api, accountClient: { ...api.accountClient, async moderation() { return structuredClone(snapshot.moderation); } } } : name === '@/features/live/shared' ? { useLiveResource: () => ({ data: [], loading: false, reload() {} }), LiveState: () => null } : name === '@/context/AuthContext' ? {} : undefined;
   const component = loader(overrides)(componentPath).LiveProfileEditor;
   function render() { tree = runtime.render(() => component({ snapshot, writer })); return tree; }
   render();
-  return { calls, render, input: name => find(tree, node => node.props?.id === name),
+  return { calls, uploads, render, input: name => find(tree, node => node.props?.id === name),
     setSnapshot(value) { snapshot = value; render(); },
     async save() { await find(tree, node => node.type === 'form').props.onSubmit({ preventDefault() {} }); render(); },
     edit(name, value) { find(tree, node => node.props?.id === name).props.onChange({ target: { value } }); render(); },
@@ -236,10 +237,20 @@ test('profile editor sends the first viewed server revision after concurrent ref
   await h.save(); assert.equal(h.calls[0].performer_revision, 4); assert.equal(h.calls[0].profile.display_name, 'Unsaved fixture');
   assert.equal(h.input('live-account-name').props.value, 'Unsaved fixture');
 });
-test('profile editor keeps avatar operations unavailable until dirty text is saved', async () => {
-  const h = profileHarness(); assert.equal(h.input('live-account-avatar').props.disabled, false);
-  h.edit('live-account-about', 'Unsaved description'); assert.equal(h.input('live-account-avatar').props.disabled, true);
-  await h.save(); assert.equal(h.input('live-account-avatar').props.disabled, false);
+test('profile editor lets users choose an avatar during text edits and upload it once saved', async () => {
+  const h = profileHarness();
+  const file = new File(['image'], 'avatar.png', { type: 'image/png' });
+  h.edit('live-account-about', 'Unsaved description');
+  h.input('live-account-avatar').props.onChange({ currentTarget: { files: [file], value: 'avatar.png' } });
+  let action = find(h.render(), node => node.type === 'button' && node.props.children === 'Загрузить аватар');
+  assert.equal(action.props.disabled, true);
+  assert.deepEqual(h.uploads, []);
+  await h.save();
+  action = find(h.render(), node => node.type === 'button' && node.props.children === 'Загрузить аватар');
+  assert.equal(action.props.disabled, false);
+  action.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(h.uploads, [file]);
   assert.deepEqual(h.calls[0], { performer_revision: 4, profile: { about: 'Unsaved description' } });
 });
 test('role editing preserves both server roles until explicit checkbox changes and submits a guarded role patch', async () => {

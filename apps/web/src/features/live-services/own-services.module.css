@@ -7,3 +7,12 @@
 .services p{margin:4px 0}
 .serviceTitle{display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap;font-weight:650}
 .status{color:var(--muted);font-size:13px;font-weight:500}
+
+.header, .tabs, .rowActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.header { justify-content: space-between; margin-block: 0 16px; }
+.header h1 { margin: 0; }
+.tabs { margin-bottom: 16px; }
+.tabs a { padding: 10px 14px; border-radius: 10px; font-weight: 650; color: var(--muted); }
+.tabs a[aria-current] { color: var(--accent-ink); background: var(--accent-soft); }
+.rowActions { margin-top: 10px; }
+.catalogLink { display: inline-block; margin-top: 5px; }

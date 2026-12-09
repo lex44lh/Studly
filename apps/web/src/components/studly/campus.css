@@ -1284,3 +1284,24 @@
 @media (min-width: 701px) {
   .studly-app .catalog-layout--collapsed .filter-toggle span { display: inline; }
 }
+
+.studly-app .search-form input::-webkit-search-cancel-button { display: none; }
+.studly-app .search-subject-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+
+.studly-app .notification-bell { position: relative; }
+.studly-app .notification-bell-count {
+  position: absolute; inset: -5px -5px auto auto; min-width: 18px; height: 18px; padding: 0 4px; display: grid;
+  place-items: center; border-radius: 12px; background: #c02537; color: #fff; font-size: 10px; font-weight: 750;
+  border: 1px solid var(--surface);
+}
+.studly-app .cookie-notice {
+  position: fixed; z-index: 24; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 12px;
+  max-width: min(460px, calc(100% - 32px)); padding: 12px 14px; border: 1px solid var(--line);
+  border-radius: 15px; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+.studly-app .cookie-notice p { margin: 0; font-size: 13px; }
+.studly-app .cookie-notice a { text-decoration: underline; }
+.studly-app .cookie-notice button { flex-shrink: 0; }
+@media (max-width: 700px) {
+  .studly-app .cookie-notice { bottom: calc(86px + env(safe-area-inset-bottom)); }
+}

@@ -3,7 +3,8 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { subjects } from "@/lib/catalog/taxonomy";
+import { catalogSubjects } from "@/lib/catalog/taxonomy";
+import { Icon } from "@/components/studly/Icon";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import BackButton from "@/components/BackButton";
 import { PageHeading } from "@/components/studly/PageHeading";
@@ -42,10 +43,11 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
   const [notice, setNotice] = useState("");
   const [validation, setValidation] = useState("");
   const preview = useRef<HTMLDialogElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
   const [previewPhoto, setPreviewPhoto] = useState<{ url: string; name: string } | null>(null);
   const [photoError, setPhotoError] = useState("");
   useEffect(() => () => { if (previewPhoto) URL.revokeObjectURL(previewPhoto.url); }, [previewPhoto]);
-  const legacySubject = form.category && !subjects.some(subject => subject === form.category);
+  const legacySubject = form.category && !catalogSubjects.some(subject => subject === form.category);
   const saving = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const intention = useRef<{ signature: string; input: ServiceDraftInput; submit: boolean } | null>(null);
@@ -90,7 +92,7 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
     }
   }
   const canSubmit = !!service && ["draft", "rejected", "changes"].includes(service.status);
-  return <div className={styles.grid}><section className={styles.panel} aria-labelledby="live-composer-title">
+  return <div className={styles.grid}><section className={`${styles.panel} ${styles.editorPanel}`} aria-labelledby="live-composer-title">
     <h2 id="live-composer-title">{service ? "Данные услуги" : "Новый черновик"}</h2>
     {service && <p className={styles.badge}>{serviceStatus[service.status]}</p>}
     {service?.reason && <p className={styles.note}>Причина решения: {service.reason}</p>}
@@ -100,7 +102,7 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
       <div className={styles.field}><label htmlFor="live-service-subject">Предмет</label><select id="live-service-subject" className={styles.select} value={form.category} onChange={event => patch({ category: event.target.value })}>
         <option value="">Выберите предмет</option>
         {legacySubject && <option value={form.category}>{form.category} · прежняя категория</option>}
-        {subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+        {catalogSubjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
       </select></div>
       <label className={styles.field}>Описание<textarea className={styles.textarea} value={form.description} maxLength={10000} onChange={event => patch({ description: event.target.value })} /></label>
       <label className={styles.field}>Что входит в услугу<textarea className={styles.textarea} value={form.included} placeholder="Каждый пункт с новой строки" onChange={event => patch({ included: event.target.value })} /></label>
@@ -109,7 +111,7 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
       <fieldset className={styles.exampleList}><legend>Примеры из Вашего портфолио</legend>{examples.length ? examples.map(example =>
         <label key={example.id} className={styles.check}><input type="checkbox" checked={form.exampleIds.includes(example.id)} onChange={event => patch({ exampleIds: event.target.checked ? [...form.exampleIds, example.id] : form.exampleIds.filter(id => id !== example.id) })} /><span>{example.title}</span></label>) :
         <p className={styles.muted}>Добавьте примеры работ в <Link href="/profile">кабинете</Link> перед подачей услуги.</p>}</fieldset>
-      <h3>Дополнительные услуги</h3>{form.extras.map((extra, index) => {
+      <h3 className={styles.editorSectionTitle}>Дополнительные услуги</h3>{form.extras.map((extra, index) => {
         const change = (value: Partial<typeof extra>) => patch({ extras: form.extras.map(item => item.id === extra.id ? { ...item, ...value } : item) });
         return <div className={styles.extra} key={extra.id}><label className={styles.field}>Название дополнения {index + 1}<input className={styles.input} value={extra.title} maxLength={200} onChange={event => change({ title: event.target.value })} /></label>
           <div className={styles.two}><label className={styles.field}>Цена дополнения, ₽<input className={styles.input} inputMode="decimal" value={extra.price} onChange={event => change({ price: event.target.value })} /></label>
@@ -121,12 +123,12 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
     {validation && <p className={styles.error} role="alert">{validation}</p>}
     {error !== undefined && <div role="alert" className={styles.error}><p>{apiErrorMessage(error)}</p>{error instanceof ApiError && error.status === 400 && <p>Проверьте обязательные поля, примеры работ и одобрение профиля. Правила подачи проверяет сервер.</p>}
       {uncertain && <><p>Результат операции неизвестен. Новые правки приостановлены. Повтор отправит исходные данные с прежним ключом; автоматического повтора нет.</p>
-        <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/orders?role=performer">Проверить мои объявления</Link></>}
+        <button type="button" className={styles.secondary} disabled={busy} onClick={() => void mutate(intention.current?.submit ?? false)}>Повторить исходную операцию с тем же ключом</button><Link href="/my-services">Проверить мои объявления</Link></>}
       {conflict && <p>Серверная версия изменилась. Сохраните нужный текст отдельно и загрузите актуальную версию перед повторным действием.</p>}</div>}
     {notice && <p className={styles.note} role="status">{notice}</p>}
-    <div className={styles.field}>
-      <label htmlFor="service-preview-photo">Фото для предпросмотра</label>
-      <input id="service-preview-photo" className={styles.input} type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
+    <section className={styles.editorPhoto} aria-labelledby="service-photo-title">
+      <h3 id="service-photo-title" className={styles.editorSectionTitle}>Фото для предпросмотра</h3>
+      <input ref={photoInput} id="service-preview-photo" aria-labelledby="service-photo-title" hidden type="file" accept="image/png,image/jpeg,image/webp" onChange={event => {
         const file = event.currentTarget.files?.[0];
         event.currentTarget.value = "";
         if (!file) return;
@@ -137,14 +139,17 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "" }: 
         setPhotoError("");
         setPreviewPhoto({ url: URL.createObjectURL(file), name: file.name });
       }} />
-      <p className={styles.small}>{previewPhoto ? `${previewPhoto.name} · только для предпросмотра` : "Фото видно только в предпросмотре."}</p>
+      <div className={styles.photoActions}>
+        <button className={styles.secondary} type="button" onClick={() => photoInput.current?.click()}><Icon name="paperclip" />Выберите файл</button>
+        {previewPhoto && <button className={styles.secondary} type="button" onClick={() => setPreviewPhoto(null)}>Убрать фото</button>}
+      </div>
+      {previewPhoto && <p className={styles.small}>{previewPhoto.name}</p>}
       {photoError && <p className={styles.error} role="alert">{photoError}</p>}
-      {previewPhoto && <button className={styles.secondary} type="button" onClick={() => setPreviewPhoto(null)}>Убрать фото</button>}
-    </div>
+    </section>
     <div className={styles.actions}><button type="button" className={styles.secondary} onClick={() => { preview.current?.showModal(); preview.current?.focus(); }} aria-haspopup="dialog" aria-controls="live-composer-preview">Предпросмотр</button>
       <button type="button" className={styles.primary} disabled={busy || conflict || uncertain} onClick={() => void mutate(false)}>{busy ? "Сохраняем…" : "Сохранить черновик"}</button>
       {conflict && <button type="button" className={styles.secondary} disabled={busy || uncertain} onClick={reload}>Загрузить актуальный черновик</button>}</div>
-    {dirty && <p className={styles.small}>Есть несохранённые изменения.</p>}
+    {dirty && <p className={`${styles.small} ${styles.unsavedEditor}`}>Есть несохранённые изменения.</p>}
   </section><aside className={styles.stack}><section className={styles.panel}><h2>Отправка на проверку</h2>
     <p className={styles.muted}>Выберите работу из портфолио и сохраните черновик. Для подачи нужен одобренный профиль.</p>
     <div className={styles.actions}><button type="button" className={styles.primary} disabled={busy || conflict || uncertain || dirty || !canSubmit} onClick={() => void mutate(true)}>Отправить на модерацию</button></div>
@@ -181,6 +186,7 @@ function EditorQuery() {
 }
 export default function LiveServiceEditor() {
   return <div className={styles.page}><BackButton /><PageHeading title="Объявление" />
+    <nav className={styles.editorNav} aria-label="Мои объявления"><Link className="page-button-secondary" href="/my-services">Мои услуги</Link><Link className="page-button-secondary" href="/my-services?view=drafts">Черновики</Link></nav>
     <Suspense fallback={<LiveState loading />}><EditorQuery /></Suspense>
   </div>;
 }

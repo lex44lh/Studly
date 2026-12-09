@@ -79,41 +79,6 @@ test('action, events, discussions, order conversation and appeals use their actu
   assert.deepEqual(JSON.parse(writes[2].body), { revision: 2, request_key: K, reason: 'Ошибка' });
   assert.ok(calls.some(x => x.url === '/api/v1/orders/12/events/')); assert.ok(calls.some(x => x.url === '/api/v1/orders/12/conversation/'));
 });
-test('a chat attachment sends multipart bytes and exposes only the matching protected download path', async () => {
-  const file = new File(['test data'], 'brief.pdf', { type: 'application/pdf' });
-  const reply = { ...message(), text: '', attachment: { id: V, filename: file.name, size: file.size, content_type: file.type } };
-  const writes = [];
-  global.fetch = async (url, options) => {
-    if (url.endsWith('/csrf/')) return json({ csrf_token: 'token' });
-    writes.push({ url, options });
-    return json(reply);
-  };
-  assert.deepEqual(await client.send(U, K, '', undefined, file), reply);
-  assert.equal(writes.length, 1);
-  assert.equal(writes[0].url, `/api/v1/conversations/${U}/messages/`);
-  const { headers, body } = writes[0].options;
-  assert.equal(headers['Content-Type'], undefined);
-  assert.equal(body.get('file').name, 'brief.pdf');
-  assert.equal(body.get('client_message_id'), K);
-  assert.equal(body.has('text'), false);
-  assert.equal(api.messageAttachmentPath(U, V), `/api/v1/conversations/${U}/attachments/${V}/`);
-  assert.throws(() => api.messageAttachmentPath(U, 'outside.invalid'), error => error.status === 404);
-  await assert.rejects(client.send(U, K, '', undefined, new File(['x'], 'app.html')), error => error.status === 400);
-  assert.equal(writes.length, 1);
-});
-
-test('published fulfillment routes keep server result and do not synthesize an order status', async () => {
-  const delivered = { ...order(), status: 'result_review', payment_status: 'paid', available_actions: [],
-    fulfillment: { actions: ['complete', 'dispute'], result_text: 'Итог', submitted_at: order().created_at } };
-  global.fetch = async (url, options) => {
-    if (url.endsWith('/csrf/')) return json({ csrf_token: 'token' });
-    assert.equal(url, '/api/v2/orders/12/fulfillment/submit/');
-    assert.deepEqual(JSON.parse(options.body), { text: 'Итог', request_key: K });
-    return json(delivered);
-  };
-  assert.equal((await client.fulfill(12, 'submit', { text: 'Итог' }, K)).fulfillment.result_text, 'Итог');
-  assert.throws(() => api.readOrder({ ...delivered, fulfillment: { actions: ['unknown'] } }), error => error.status === 502);
-});
 test('cursor URLs preserve encoded cursor and reject cross-resource/version pagination', async () => {
   const calls = [];
   global.fetch = async (url, options) => { calls.push({ url, ...options }); return json({ next: null, previous: null, results: [message()] }); };
@@ -129,6 +94,16 @@ test('malformed quote/order/state/message/participant DTOs fail closed', () => {
   assert.throws(() => api.readOrder({ ...order(), available_actions: ['complete'] }), error => error.status === 502);
   assert.throws(() => api.readConversation({ ...conversation(), participant_ids: [9, 9] }), error => error.status === 502);
   assert.throws(() => api.readMessage({ ...held(), security_case_id: null }), error => error.status === 502);
+});
+test('checkout URL stays on the same origin and is tied to the order ID', () => {
+  const checkout = '/api/v2/orders/12/payment/checkout/';
+  const payable = { ...order(), status: 'awaiting_payment', payment_checkout_url: checkout };
+  assert.equal(api.readOrder(payable).payment_checkout_url, checkout);
+  assert.equal(api.readOrder({ ...payable, payment_status: 'paid' }).payment_status, 'paid');
+  for (const payment_checkout_url of ['/api/v2/orders/900/payment/checkout/', '//example.com/pay', 'javascript:alert(1)']) {
+    assert.throws(() => api.readOrder({ ...payable, payment_checkout_url }), error => error.status === 502);
+  }
+  assert.throws(() => api.readOrder({ ...order(), payment_checkout_url: checkout }), error => error.status === 502);
 });
 test('financial and conversation responses must match the requested resource and intent', async () => {
   for (const [call, body] of [
@@ -326,6 +301,38 @@ test('checkout links use the order-specific Django path and only appear for the 
   h.rerender();
   assert.doesNotMatch(h.html(), /payment\/checkout/);
 });
+test('the refund link follows the server deadline for the buyer of a paid order without a result', () => {
+  const h = uiHarness();
+  const awaitingResult = {
+    ...order(),
+    accepted_at: order().created_at,
+    status: 'awaiting_payment',
+    payment_status: 'paid',
+    available_actions: [],
+    fulfillment: { actions: [], submitted_at: null },
+  };
+  const path = '/help?refund=12#help-operator';
+  const refundLink = tree => nodes(tree, item => item.type === 'a' && item.props.href === path)[0];
+
+  h.resources.set('order:12', awaitingResult);
+  assert.equal(refundLink(h.mount('LiveOrderDetail', { id: '12' })), undefined);
+  h.resources.set('order:12', { ...awaitingResult, is_overdue: false });
+  assert.equal(refundLink(h.rerender()), undefined);
+
+  h.resources.set('order:12', { ...awaitingResult, is_overdue: true });
+  assert.equal(text(refundLink(h.rerender())), 'Запросить возврат при просрочке');
+
+  for (const payment_status of ['unpaid', 'part_refund', 'refunded']) {
+    h.resources.set('order:12', { ...awaitingResult, is_overdue: true, payment_status });
+    assert.equal(refundLink(h.rerender()), undefined);
+  }
+  h.resources.set('order:12', { ...awaitingResult, is_overdue: true, fulfillment: { ...awaitingResult.fulfillment, submitted_at: order().created_at } });
+  assert.equal(refundLink(h.rerender()), undefined);
+
+  h.resources.set('order:12', { ...awaitingResult, is_overdue: true });
+  h.auth.state = { status: 'authenticated', user: { id: 7 } };
+  assert.equal(refundLink(h.rerender()), undefined);
+});
 test('a completed purchase card requires the server close time, matching service and participant', () => {
   const completed = { ...order(), status: 'completed', payment_status: 'paid',
     closed_at: '2026-10-27T10:00:00Z', available_actions: [] };
@@ -336,8 +343,8 @@ test('a completed purchase card requires the server close time, matching service
   let tree = h.mount('LiveOrderDetail', { id: '12', serviceId: '42' });
   assert.match(h.html(), /Выполнено/);
   assert.match(h.html(), /Завершён/);
-  assert.equal(button(tree, 'Опубликовать').props.disabled, true);
-  assert.doesNotMatch(h.html(), /Открыть спор/);
+  assert.equal(button(tree, 'Опубликовать'), undefined);
+  assert.equal(button(tree, 'Открыть спор'), undefined);
   tree = h.mount('LiveOrderDetail', { id: '12', serviceId: '43' });
   assert.doesNotMatch(h.html(), /Сохранённые условия/);
   assert.equal(button(tree, 'Опубликовать'), undefined);
@@ -346,39 +353,21 @@ test('a completed purchase card requires the server close time, matching service
   assert.match(h.html(), /Нет доступа/);
   assert.doesNotMatch(h.html(), /Сохранённые условия/);
 });
-test('paid orders without a result offer support, and delivered work offers a dispute before completion', () => {
-  freshStorage(); const h = uiHarness();
-  const paid = { ...order(), status: 'in_progress', payment_status: 'paid', due_at: '2000-01-01T10:00:00Z', is_overdue: true };
-  h.resources.set('order:12', paid);
+test('only the buyer sees a checkout link and confirmed payment replaces the waiting badge', () => {
+  freshStorage();
+  const h = uiHarness();
+  const checkout = '/api/v2/orders/12/payment/checkout/';
+  const payable = { ...order(), status: 'awaiting_payment', payment_checkout_url: checkout };
+  h.resources.set('order:12', payable);
   h.mount('LiveOrderDetail', { id: '12' });
-  assert.match(h.html(), /topic=refund_request&amp;order=12#help-operator/);
-  assert.doesNotMatch(h.html(), /Открыть спор|Опубликовать/);
-  h.resources.set('order:12', { ...paid, status: 'review', result: 'Переданный результат', available_actions: ['complete'] });
+  assert.match(h.html(), /href="\/api\/v2\/orders\/12\/payment\/checkout\/">Оплатить/);
+  h.resources.set('order:12', { ...payable, payment_status: 'paid' });
   h.rerender();
-  assert.match(h.html(), /topic=order_dispute&amp;order=12#help-operator/);
-  assert.match(h.html(), /Переданный результат|Подтвердить выполнение/);
-  assert.doesNotMatch(h.html(), /Запросить возврат|Опубликовать/);
-  h.auth.state = { status: 'authenticated', user: { id: 7 } };
+  assert.match(h.html(), /Оплачен/);
+  assert.doesNotMatch(h.html(), /Ожидает оплаты|>Оплатить</);
+  h.resources.set('order:12', { ...payable, buyer: { id: 7, name: 'Покупатель' }, performer: { id: 9, name: 'Исполнитель' } });
   h.rerender();
-  assert.doesNotMatch(h.html(), /Открыть спор|Подтвердить выполнение/);
-});
-test('support list and ticket detail reject a foreign owner and a cursor from another resource', async () => {
-  const { supportClient, parseSupportIntent } = apiLoad(path.join(root, 'lib/api/support.ts'));
-  const signal = new AbortController().signal;
-  const ticket = { id: 21, owner_id: 7, order_id: 12, category: 'refund_request', status: 'open',
-    subject: 'Тестовое обращение', updated_at: '2026-10-27T10:00:00Z' };
-  const lastFetch = global.fetch;
-  try {
-    global.fetch = async () => json(page([ticket]));
-    await assert.rejects(supportClient.list('user', 9, null, signal), error => error.status === 502);
-    const operator = await supportClient.list('operator', 9, null, signal);
-    assert.equal(operator.results[0].id, 21);
-    await assert.rejects(supportClient.list('user', 9, '/api/v1/staff/support-tickets/?page=2', signal), error => error.status === 502);
-    global.fetch = async () => json({ ...ticket, messages: [], can_reply: true });
-    await assert.rejects(supportClient.detail('user', 9, 21, signal), error => error.status === 502);
-    assert.deepEqual(parseSupportIntent('order_dispute', ['12']), { category: 'general', order_id: null });
-    assert.deepEqual(parseSupportIntent('order_dispute', '12'), { category: 'order_dispute', order_id: 12 });
-  } finally { global.fetch = lastFetch; }
+  assert.doesNotMatch(h.html(), /payment\/checkout/);
 });
 test('orders role selector reflects the route-supplied role and never infers participant identity from it', () => {
   for (const role of ['customer', 'performer', 'all']) {

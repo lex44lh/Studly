@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { captureIdentity, createIdentityController } from "@/lib/api/session";
-import { notificationsClient, type NotificationItem as LiveNotification } from "@/lib/api/notifications";
+import { notificationsClient, notificationsReadEvent, type NotificationItem as LiveNotification } from "@/lib/api/notifications";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { demoMode } from "@/lib/data-mode";
 
@@ -91,7 +91,10 @@ function LiveNotifications() {
     setMarkError(undefined);
     try {
       await notificationsClient.read(item.id, controller.signal);
-      if (!controller.signal.aborted) setRead(previous => new Set(previous).add(item.id));
+      if (!controller.signal.aborted) {
+        setRead(previous => new Set(previous).add(item.id));
+        window.dispatchEvent(new Event(notificationsReadEvent));
+      }
     } catch (cause) {
       if (!controller.signal.aborted) setMarkError(cause);
     } finally { writing.current.delete(item.id); }
@@ -125,7 +128,7 @@ function LiveNotifications() {
               {item.body && <p>{item.body}</p>}
               <Link className="activity-notification-link" href={item.href}>
                 {item.href.startsWith("/orders/") ? "Открыть заказ" : item.href.startsWith("/chats/") ? "Перейти в чат" :
-                  item.href === "/profile" ? "Открыть профиль" : "Открыть услугу"}
+                  item.href === "/profile" ? "Открыть профиль" : item.href === "/payouts" ? "Открыть выплаты" : item.href.startsWith("/help?") ? "Открыть обращение" : "Открыть услугу"}
               </Link>
             </div>
           </div>

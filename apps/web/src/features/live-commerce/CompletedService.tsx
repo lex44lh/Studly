@@ -42,7 +42,7 @@ export function CompletedService({
       {completedAt && <div><dt>Завершён</dt><dd><time dateTime={completedAt}>{formatDate.format(new Date(completedAt))}</time></dd></div>}
       <div><dt>Итого</dt><dd className={styles.completedTotal}>{total}</dd></div>
     </dl>
-    <section className={styles.completedReview} id="order-review" aria-label="Отзыв об услуге">
+    {(review || reviewAllowed || reviewUnavailableReason || error) && <section className={styles.completedReview} id="order-review" aria-label="Отзыв об услуге">
       {review ? <>
         <h2>Отзыв опубликован</h2>
         <p><strong>{review.rating} из 5</strong></p>
@@ -70,6 +70,6 @@ export function CompletedService({
       </form> : null}
       {reviewUnavailableReason && <p className={styles.muted}>{reviewUnavailableReason}</p>}
       {error}
-    </section>
+    </section>}
   </article>;
 }

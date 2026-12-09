@@ -44,3 +44,9 @@ export const startingSubjects = [
   { subject: "Программирование", icon: "code" },
   { subject: "Инженерная графика", icon: "grid" },
 ] as const satisfies readonly { subject: Subject; icon: IconName }[];
+
+// Live catalog and service editor share the same choice list.
+export const catalogSubjects = [
+  "Математика", "Физика", "Инженерная графика", "Программирование",
+  "Сопротивление материалов", "Иностранные языки", "Химия", "Биология", "Прочее",
+] as const;

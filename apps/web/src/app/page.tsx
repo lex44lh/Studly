@@ -33,7 +33,7 @@ export default function HomePage() {
       </div><div className="home-ribbon" aria-hidden="true"><BrandMark size={120} /></div>
     </section>
     <section className="page-section" aria-labelledby="home-subjects">
-      <div className="page-section-title"><h2 id="home-subjects">Предметы</h2></div>
+      <div className="page-section-title"><h2 id="home-subjects">Популярные предметы</h2><Link className="page-button-secondary" href="/search">Перейти в каталог</Link></div>
       <div className="home-categories home-subjects">{startingSubjects.map(({ subject, icon }) => (
         <Link key={subject} href={`/search?subject=${encodeURIComponent(subject)}`} className="home-category">
           <Icon name={icon} /><span>{subject}</span><Icon name="arrow" />

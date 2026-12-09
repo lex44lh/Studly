@@ -56,7 +56,7 @@ function harness(actor = 701) {
     useCallback(fn) { return fn; },
     useEffect(effect, dependencies) { const owner = frame, index = owner.cursor++, old = owner.effects.get(index); if (!old || !dependencies || dependencies.some((value, i) => !Object.is(value, old.dependencies[i]))) effects.push(() => { old?.cleanup?.(); owner.effects.set(index, { dependencies, cleanup: effect() }); }); },
   };
-  const load = loadModules({ ...clock, react: hooks, '@/context/AuthContext': { useAuth: () => auth }, '@/features/live/shared': {
+  const load = loadModules({ ...clock, react: hooks, 'next/navigation': { useRouter: () => ({ push() {}, back() {} }) }, '@/context/AuthContext': { useAuth: () => auth }, '@/features/live/shared': {
     LiveAccess: ({ children }) => auth.state.status === 'authenticated' ? React.createElement(React.Fragment, { key: auth.state.user.id }, children) : React.createElement('p', null, 'Sign in'),
     LiveState: ({ error, loading }) => React.createElement('p', { role: error ? 'alert' : 'status' }, error ? 'API error' : loading ? 'Loading' : ''),
     useLiveResource: key => ({ data: resources.get(key) ?? (key?.startsWith('order-events:') ? page([]) : key?.startsWith('order-conversation:') ? conversation() : undefined), error: null, loading: !resources.has(key), reload() {} }),

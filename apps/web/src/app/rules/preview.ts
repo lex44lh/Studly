@@ -87,6 +87,18 @@ export function legalPreviewEnabled() {
 }
 
 export function getLegalPreviewSections(slug: string) {
-  if (!legalPreviewEnabled() || !Object.hasOwn(drafts, slug)) return null;
+  if (!Object.hasOwn(drafts, slug) || (slug === "data-consent" && !legalPreviewEnabled())) return null;
   return drafts[slug];
 }
+
+export const cookieInformation = [
+  { title: "Вход и безопасность", text: [
+    "STUDLY использует технические cookies для работы сессии и защиты действий в аккаунте. Блокировка этих cookies может помешать входу, сохранению изменений и оформлению заказа.",
+  ] },
+  { title: "Настройки в браузере", text: [
+    "Браузер может хранить выбранную тему, режим кабинета и отметку о закрытии уведомления о cookies. Некоторые данные текущей вкладки нужны для восстановления прерванного оформления заказа.",
+  ] },
+  { title: "Как управлять данными", text: [
+    "Cookies и данные сайта можно удалить в настройках браузера. После очистки может потребоваться снова войти и выбрать настройки.",
+  ] },
+] satisfies readonly Section[];

@@ -2,11 +2,13 @@ import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
 import { readService, type Service, type ServicePage } from "./catalog";
 
 export type ServiceExtra = { id: string; title: string; price_amount: string; extra_days: number };
-export type ServiceV2 = Service & { revision: number; category: string; extras: ServiceExtra[] };
+export type ServiceV2 = Service & { revision: number; category: string; extras: ServiceExtra[]; rating?: { average: number | null; count: number } };
 export type OwnService = ServiceV2 & {
-  status: "draft" | "pending" | "published" | "rejected" | "changes";
+  status: "draft" | "pending" | "published" | "rejected" | "changes" | "archived";
+  available_actions?: string[];
   reason: string;
   portfolio_example_ids: string[];
+  statistics?: { unique_signed_in_views: number; likes: number; chat_customers: number };
 };
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 export type VersionedServiceAction = { revision: number; request_key: string };
@@ -34,7 +36,8 @@ export function readServiceV2(value: ServiceV2): ServiceV2 {
 }
 export function readOwnService(value: OwnService): OwnService {
   readServiceV2(value);
-  if (!["draft", "pending", "published", "rejected", "changes"].includes(value.status) || typeof value.reason !== "string" ||
+  if (!["draft", "pending", "published", "rejected", "changes", "archived"].includes(value.status) ||
+    (value.available_actions !== undefined && (!Array.isArray(value.available_actions) || value.available_actions.some(action => typeof action !== "string"))) || typeof value.reason !== "string" ||
     !Array.isArray(value.portfolio_example_ids) || value.portfolio_example_ids.some(id => typeof id !== "string" || !uuid.test(id))) invalid();
   return value;
 }
@@ -56,6 +59,20 @@ export const servicesClient = {
   async myList(query = "", signal?: AbortSignal) {
     return readServicePage(await apiRequest<Page<OwnService>>(`my/services/${query ? `?${query}` : ""}`, { signal, version: 2 }), "my/services/", 2, readOwnService);
   },
+  async myAll(signal: AbortSignal) {
+    const pages = new Set<string>();
+    const rows = new Map<number, OwnService>();
+    let query = "";
+    do {
+      if (pages.has(query)) invalid();
+      pages.add(query);
+      const page = await servicesClient.myList(query, signal);
+      for (const service of page.results) rows.set(service.id, service);
+      if (!page.next) return Array.from(rows.values());
+      query = pagePath(page.next, "my/services/", 2).split("?")[1] ?? "";
+    } while (!signal.aborted);
+    throw new DOMException("Aborted", "AbortError");
+  },
   async myDetail(id: string | number, signal?: AbortSignal) {
     return readOwnService(await apiRequest<OwnService>(`my/services/${idPath(id)}/`, { signal, version: 2 }));
   },
@@ -64,6 +81,12 @@ export const servicesClient = {
   },
   async patch(id: string | number, input: ServiceDraftInput, signal?: AbortSignal) {
     return readOwnService(await apiMutation<OwnService>(`my/services/${idPath(id)}/`, "PATCH", input, signal, 2));
+  },
+  remove(id: number, input: VersionedServiceAction, signal: AbortSignal) {
+    return apiMutation<void>(`my/services/${idPath(id)}/`, "DELETE", input, signal, 2);
+  },
+  archive(id: number, input: VersionedServiceAction, signal: AbortSignal) {
+    return apiMutation<void>(`my/services/${idPath(id)}/archive/`, "POST", input, signal, 2);
   },
   async submit(id: string | number, input: VersionedServiceAction, signal?: AbortSignal) {
     return readOwnService(await apiMutation<OwnService>(`my/services/${idPath(id)}/submit/`, "POST", input, signal, 2));

@@ -129,13 +129,29 @@ function text(value) { return Array.isArray(value) ? value.map(text).join('') : 
 const button = (tree, label) => nodes(tree, node => node.type === 'button' && text(node).includes(label))[0];
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
-test('staff workspace preserves 12 sections and honestly disables unavailable operations', () => {
-  const h = harness(); h.resources.set('staff-session', { data: session(['users']) }); let tree = h.mount(); assert.equal(h.sections.length, 12); const nav = nodes(tree, node => node.type === 'nav')[0]; assert.equal(nodes(nav, node => node.type === 'button').length, 12);
-  button(tree, 'Финансы').props.onClick(); tree = h.mount(); assert.match(h.html(), /Платежи, возвраты, выплаты и финансовые отчёты пока недоступны/); assert.doesNotMatch(h.html(), /Подтвердить решение|Сумма дохода/);
-  button(tree, 'Аналитика').props.onClick(); h.mount(); assert.match(h.html(), /Серверная аналитика пока недоступна/);
+test('staff workspace shows only available sections and gates analytics on Django capability', () => {
+  const h = harness();
+  h.resources.set('staff-session', { data: session(['users']) });
+  const navLabels = tree => nodes(nodes(tree, node => node.type === 'nav')[0], node => node.type === 'button').map(text);
+  assert.deepEqual(navLabels(h.mount()), ['Обзор', 'Пользователи', 'Настройки']);
+  h.resources.set('staff-session', { data: { ...session(['users']), analytics: true } });
+  const withAnalytics = h.mount();
+  assert.deepEqual(navLabels(withAnalytics), ['Обзор', 'Пользователи', 'Аналитика', 'Настройки']);
+  button(withAnalytics, 'Аналитика').props.onClick();
+  h.mount();
+  assert.match(h.html(), /Активность платформы/);
+  assert.doesNotMatch(h.html(), /Подтвердить решение|Сумма дохода/);
 });
-test('section access is derived only from Django session resources and cannot reveal cached records without permission', () => {
-  const h = harness(); h.resources.set('staff-session', { data: session([]) }); h.resources.set('staff:users:', { data: page([{ id: 7, display_name: 'PRIVATE ACCOUNT', roles: [], is_active: true }]) }); let tree = h.mount(); button(tree, 'Пользователи').props.onClick(); h.mount(); assert.match(h.html(), /Нет доступа/); assert.doesNotMatch(h.html(), /PRIVATE ACCOUNT|Всего записей/);
+test('removing a Django permission hides the selected section and clears cached private rows', () => {
+  const h = harness();
+  h.resources.set('staff-session', { data: session(['users']) });
+  h.resources.set('staff:users:', { data: page([{ id: 7, display_name: 'PRIVATE ACCOUNT', roles: [], is_active: true }]) });
+  button(h.mount(), 'Пользователи').props.onClick();
+  h.mount();
+  assert.match(h.html(), /PRIVATE ACCOUNT/);
+  h.resources.set('staff-session', { data: session([]) });
+  assert.equal(button(h.mount(), 'Пользователи'), undefined);
+  assert.doesNotMatch(h.html(), /PRIVATE ACCOUNT|Всего записей/);
 });
 test('staff 403 prevents the workspace even when a test fixture includes a demo admin flag', () => {
   const h = harness(); h.resources.set('staff-session', { error: new ApiError(403, { demo_admin: true }) }); h.mount(); assert.match(h.html(), /Доступ запрещён/); assert.doesNotMatch(h.html(), /Разделы рабочего места|Подтвердить решение/);

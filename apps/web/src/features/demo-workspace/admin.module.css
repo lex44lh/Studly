@@ -161,3 +161,63 @@
 @media(prefers-reduced-motion:reduce) { .admin *, .admin *::before,.admin *::after { animation:none!important; transition:none!important; scroll-behavior:auto!important; } }
 :global(.studly-app[data-theme=dark]) .error { color:#ffacb9; }
 @media(prefers-color-scheme:dark) { :global(.studly-app[data-theme=auto]) .error { color:#ffacb9; } }
+
+.liveMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: .65rem;
+  margin-block: 1rem;
+}
+
+.liveMetrics div {
+  border: 1px solid var(--border);
+  border-radius: .85rem;
+  padding: .85rem;
+  min-width: 0;
+}
+
+.liveMetrics dd {
+  margin: .4rem 0 0;
+  font-size: 1.65rem;
+  font-weight: 700;
+}
+
+.liveTable {
+  overflow: auto;
+  margin-block: .8rem 1.4rem;
+  max-height: 25rem;
+}
+
+.liveTable table {
+  width: 100%;
+  min-width: 32rem;
+  text-align: right;
+  border-collapse: collapse;
+}
+
+.liveTable th, .liveTable td {
+  padding: .65rem .75rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.liveTable th:first-child { text-align: left; }
+
+.liveReceiptForm {
+  margin-top: 1.2rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.liveReceiptForm .receiptConfirm {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.liveReceiptForm .receiptConfirm input { width: auto; }
+
+.staffChatReview { margin-top: 1rem; }
+.staffChatMessages { list-style: none; padding: 0; margin-block: .6rem; }
+.staffChatMessages li { padding: .65rem 0; border-bottom: 1px solid var(--border); }
+.staffChatMessages p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.staffChatMessages time, .staffChatMessages small { font-size: .85rem; }

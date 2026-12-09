@@ -16,7 +16,7 @@ export type Cabinet = {
   role: RegistrationRole; account_id: number; registration: RegistrationResponse; capabilities: AccountCapabilities;
   orders: { count: number; by_status: Record<string, number>; url: string };
   services: Record<string, number> | null; moderation: PerformerModeration | null;
-  statistics: { completed_orders: number | null; rating: number | null; review_count: number | null; customer_contacts?: number | null }; unavailable: string[];
+  statistics: { completed_orders: number | null; rating: number | null; review_count: number | null; customer_contacts?: number; support_tickets?: number }; unavailable: string[];
 };
 export type PortfolioExample = {
   id: string; title: string; kind: "link" | "file"; url: string | null; content_url: string | null;

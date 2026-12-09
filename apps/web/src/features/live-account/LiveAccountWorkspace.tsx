@@ -1,5 +1,6 @@
 "use client";
 
+import { PayoutDetailsPanel } from "./PayoutDetailsPanel";
 import { Suspense, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -16,7 +17,6 @@ import type { RegistrationRole } from "@/types/registration";
 import { useAccountWriter, type AccountWriter } from "./useAccountWriter";
 import { createOwnRevisionChain, confirmOwnRevision, type OwnRevisionChain } from "./revisions";
 import { ProfileLocationFields } from "./ProfileLocationFields";
-import { PayoutDetails } from "./PayoutDetails";
 import styles from "@/features/demo-workspace/account.module.css";
 
 const moderationLabels = { draft: "Черновик", pending: "На модерации", approved: "Одобрен", rejected: "Отклонён", changes: "Нужны изменения" };
@@ -41,6 +41,8 @@ export function LiveProfileEditor({ snapshot, writer, onDirtyChange, revisions, 
   const [roles, setRoles] = useState<RegistrationRole[] | null>(null);
   const [specializationIds, setSpecializationIds] = useState<string[] | null>(null);
   const specializations = useLiveResource("account-specializations", signal => registrationClient.listSpecializations(signal));
+  const avatarInput = useRef<HTMLInputElement>(null);
+  const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
   const [avatarError, setAvatarError] = useState("");
   const [avatarStamp, setAvatarStamp] = useState(0);
   const [validation, setValidation] = useState<{ name?: string; roles?: string }>({});
@@ -83,22 +85,52 @@ export function LiveProfileEditor({ snapshot, writer, onDirtyChange, revisions, 
     }, false)) { setChanges({}); setRoles(null); setSpecializationIds(null); base.current = null; baseline.current = null; onDirtyChange?.(false); }
   }
   async function avatar(file: File | null) {
-    if (writer.blocked || dirty || relatedDirty) return;
+    if (writer.blocked) return;
     setAvatarError("");
     if (file && (!file.size || file.size > 5 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp"].includes(file.type))) {
       setAvatarError("Выберите PNG, JPEG или WebP размером до 5 МиБ."); return;
     }
-    // Avatar v1 has no revision field: never advance a dirty text form from a later GET.
-    if (await writer.execute(signal => file ? registrationClient.uploadAvatar(file, signal) : registrationClient.deleteAvatar(signal), false)) setAvatarStamp(value => value + 1);
+    if (dirty || relatedDirty) {
+      if (file) setPendingAvatar(file);
+      return;
+    }
+    // Avatar v1 has no revision field: save account changes first.
+    if (await writer.execute(signal => file ? registrationClient.uploadAvatar(file, signal) : registrationClient.deleteAvatar(signal), false)) {
+      setAvatarStamp(value => value + 1);
+      setPendingAvatar(null);
+    }
   }
   const selectedRoles = roles ?? registration.roles;
   const specializationOptions = specializations.data?.length ? specializations.data : registration.performer?.specializations ?? [];
   return <details id="live-account-data-title" className={styles.panel}>
-    <summary className={styles.disclosure}>Данные профиля</summary>
+    <summary className={styles.disclosure}><span>Данные профиля</span>{dirty && <small className={styles.unsavedProfile}>Есть несохранённые изменения</small>}</summary>
     {["approved", "pending"].includes(snapshot.moderation.status) && <p className={styles.locked}>Изменение модерируемых данных или аватара отправит профиль на повторную проверку. Услуги будут скрыты до одобрения.</p>}
     <form className={styles.profileForm} onSubmit={save} noValidate>
       <fieldset className={styles.fieldset} disabled={writer.blocked}>
-        <div className={styles.avatarEditor}><Avatar registration={registration} revision={snapshot.moderation.revision + avatarStamp} /><div className={styles.field}><label htmlFor="live-account-avatar">Аватар</label><input id="live-account-avatar" type="file" aria-describedby="live-avatar-hint" accept="image/png,image/jpeg,image/webp" disabled={dirty || relatedDirty} onChange={event => { const file = event.target.files?.[0]; event.target.value = ""; if (file) void avatar(file); }} /><p id="live-avatar-hint" className={styles.hint}>{dirty || relatedDirty ? "Сохраните текущие правки, чтобы загрузить аватар." : "PNG, JPEG или WebP, до 5 МиБ."}</p>{registration.profile.avatar_url && <button className={styles.remove} type="button" disabled={dirty || relatedDirty} onClick={() => { void avatar(null); }}>Удалить аватар</button>}</div></div>
+        <div className={styles.avatarEditor}>
+          <Avatar registration={registration} revision={snapshot.moderation.revision + avatarStamp} />
+          <div className={styles.field}>
+            <span>Аватар</span>
+            <input ref={avatarInput} id="live-account-avatar" type="file" hidden aria-label="Аватар"
+              accept="image/png,image/jpeg,image/webp" onChange={event => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void avatar(file);
+              }} />
+            <div className={styles.avatarActions}>
+              <button className={styles.secondary} type="button" onClick={() => avatarInput.current?.click()}><Icon name="paperclip" />Выбрать файл</button>
+              {registration.profile.avatar_url && <button className={styles.remove} type="button" disabled={dirty || relatedDirty} onClick={() => { void avatar(null); }}>Удалить аватар</button>}
+            </div>
+            {pendingAvatar && <div className={styles.field}>
+              <span>{pendingAvatar.name}</span>
+              <p className={styles.hint}>{dirty || relatedDirty ? "Сохраните текущие правки перед загрузкой аватара." : "Файл готов к загрузке."}</p>
+              <div className={styles.avatarActions}>
+                <button className={styles.secondary} type="button" disabled={dirty || relatedDirty} onClick={() => { void avatar(pendingAvatar); }}>Загрузить аватар</button>
+                <button className={styles.remove} type="button" onClick={() => setPendingAvatar(null)}>Убрать файл</button>
+              </div>
+            </div>}
+          </div>
+        </div>
         {avatarError && <p className={styles.error} role="alert">{avatarError}</p>}
         <fieldset className={styles.roleFieldset} aria-describedby={validation.roles ? "live-account-roles-error" : undefined}><legend>Роли аккаунта</legend><div className={styles.kindSwitch}>{(["customer", "performer"] as const).map(role => <label key={role}><input type="checkbox" checked={selectedRoles.includes(role)} onChange={() => toggleRole(role)} />{role === "customer" ? "Заказчик" : "Исполнитель"}</label>)}</div>{validation.roles && <p id="live-account-roles-error" className={styles.error} role="alert">{validation.roles}</p>}</fieldset>
         <div className={styles.field}><label htmlFor="live-account-name">Имя для отображения</label><input id="live-account-name" value={fields.display_name} maxLength={255} autoComplete="nickname" required={registration.status.is_complete} aria-invalid={!!validation.name} aria-describedby={validation.name ? "live-account-name-error" : undefined} onChange={event => edit("display_name", event.target.value)} />{validation.name && <p id="live-account-name-error" className={styles.error} role="alert">{validation.name}</p>}</div>
@@ -306,9 +338,9 @@ function AccountBody() {
   }
   const refreshKey = `${refresh}:${moderation.revision}`;
   return <div className={styles.page}><header className={styles.heading}><div className={styles.identity}><Avatar registration={account.registration} revision={moderation.revision} /><div><h1>{account.registration.profile.display_name || "Мой аккаунт"}</h1>{account.registration.profile.university && <p>{account.registration.profile.university}</p>}{account.registration.profile.city && <p className={styles.city}>{account.registration.profile.city}</p>}</div></div>
-    <nav className={styles.compactLinks} aria-label="Доступ к аккаунту">
+    <nav className={styles.staffLinks} aria-label="Доступ к аккаунту">
       {adminLink}
-      {account.capabilities.django_admin && <Link href="/staff">Рабочее место сотрудника</Link>}
+      {account.capabilities.django_admin && <Link className="page-button-secondary" href="/staff">Рабочее место сотрудника</Link>}
     </nav>
   </header>
     <LiveState loading={resource.loading} error={resource.error} retry={resource.reload} />
@@ -318,9 +350,8 @@ function AccountBody() {
     <div className={styles.sections}>
       <LiveProfileEditor snapshot={snapshot} writer={writer} onDirtyChange={updateProfileDirty} revisions={revisions} relatedDirty={portfolioDirty} />
       {role === "performer" && account.capabilities.performer && <>
-        {profileDirty && <p className={styles.locked} role="status">Сохраните изменения профиля, чтобы редактировать портфолио.</p>}
-        <PayoutDetails />
         {moderation.status !== "approved" && <ModerationPanel moderation={moderation} writer={relatedWriter} revisions={revisions} />}
+        <PayoutDetailsPanel />
         <PortfolioPanel moderation={moderation} writer={relatedWriter} refreshKey={refreshKey} revisions={revisions} onDirtyChange={updatePortfolioDirty} />
       </>}
       {portfolioDirty && <p className={styles.locked} role="status">Сохраните работу или отмените правки перед сменой режима.</p>}

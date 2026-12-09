@@ -4,8 +4,8 @@ import { OrderRoute } from "@/features/demo-workspace/Routing";
 import { demoMode } from "@/lib/data-mode";
 import { LiveOrderDetail } from "@/features/live-commerce";
 
-import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import BackButton from "@/components/BackButton";
 import { DemoOrderStatus, demoPerformerName, demoPerformerInitial } from "@/components/studly/DemoOrderPresentation";
 import { Icon } from "@/components/studly/Icon";
@@ -48,8 +48,12 @@ type Chat = {
 };
 
 export default function OrderPage() {
+  return demoMode ? <DemoOrderPage /> : <Suspense fallback={<p role="status">Загружаем заказ…</p>}><LiveOrderPage /></Suspense>;
+}
+function LiveOrderPage() {
   const params = useParams<{ id: string }>();
-  return demoMode ? <DemoOrderPage /> : <LiveOrderDetail id={params.id} />;
+  const query = useSearchParams();
+  return <LiveOrderDetail id={params.id} disputeOpen={query.get("dispute") === "1"} />;
 }
 function DemoOrderPage() {
   const workspace = useOptionalDemoWorkspace();

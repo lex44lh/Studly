@@ -23,7 +23,7 @@ function load(relative, mocks = {}) {
   return fixture.exports;
 }
 const { servicesClient, favoritesClient, readServiceV2 } = load('lib/api/services');
-const { liveSearchQuery } = load('features/live-services/search');
+const { exactCatalogSubject, liveSearchQuery, suggestCatalogSubjects } = load('features/live-services/search');
 const { serviceForm, draftFields } = load('features/live-services/model');
 const { ApiError } = load('lib/api/client');
 const originalFetch = global.fetch;
@@ -106,6 +106,15 @@ test('Live search sends published server-wide filter names and never sends a syn
   assert.deepEqual(Object.fromEntries(new URLSearchParams(liveSearchQuery(filters))), { search: 'Python', category: 'Coding', min_price: '10.50', max_price: '2000', max_duration: '3', ordering: 'price_desc' });
   assert.equal(new URLSearchParams(liveSearchQuery({ ...filters, sort: 'duration' })).get('ordering'), 'duration_asc');
 });
+test('catalog subjects match normalized names and suggest the intended subject for a typo', () => {
+  assert.equal(exactCatalogSubject('  ПРОГРАММИРОВАНИЕ  '), 'Программирование');
+  assert.equal(exactCatalogSubject('сопротивление   материалов'), 'Сопротивление материалов');
+  assert.equal(exactCatalogSubject('Биология'), 'Биология');
+  assert.equal(exactCatalogSubject('Химия'), 'Химия');
+  assert.deepEqual(suggestCatalogSubjects('прогромирование'), ['Программирование']);
+  assert.deepEqual(suggestCatalogSubjects('прог'), ['Программирование']);
+  assert.deepEqual(suggestCatalogSubjects('Python'), []);
+});
 test('draft projection preserves portfolio UUIDs and decimal strings; incomplete drafts are supported', () => {
   const form = serviceForm(own()); form.price = '123,40';
   const input = draftFields(form);
@@ -166,13 +175,25 @@ test('unknown draft creation freezes new intentions and explicit retry keeps the
   assert.equal(button(tree, 'Сохранить черновик').props.disabled, false);
 });
 
-test('own-service list restores discoverable server draft links, statuses/reasons and server pagination', () => {
+test('own-service screens separate drafts, preserve status and expose only advertised actions', () => {
+  const rows = [
+    { ...own(), title: 'Private draft', available_actions: ['delete'] },
+    { ...own(), id: 42, status: 'changes', reason: 'Improve scope' },
+    { ...own(), id: 43, status: 'published', title: 'Public service' },
+    ...Array.from({ length: 11 }, (_, i) => ({ ...own(), id: 60 + i, status: 'published' })),
+  ];
   const LiveOwnServices = load('features/live-services/LiveOwnServices', {
     'next/link': { default: ({ children, ...props }) => React.createElement('a', props, children) },
     '@/features/live/shared': { LiveAccess: ({ children }) => children, LiveState: () => null,
-      useLiveResource: () => ({ data: page([{ ...own(), status: 'changes', reason: 'Improve scope' }], '/api/v2/my/services/?page=2'), reload() {} }) },
+      useLiveResource: () => ({ data: rows, reload() {} }) },
+    '@/features/live-commerce/useWrite': { useWrite: () => ({}) },
   }).default;
   const html = renderToStaticMarkup(React.createElement(LiveOwnServices));
-  assert.ok(html.includes('href="/create-service?id=41"')); assert.ok(html.includes('Improve scope'));
-  assert.ok(html.includes('Требуются изменения')); assert.ok(html.includes('Далее')); assert.ok(!html.includes('href="/service/41"'));
+  assert.match(html, /Improve scope|Требуются изменения/);
+  assert.match(html, /Далее/);
+  assert.match(html, /href="\/service\/43"/);
+  assert.doesNotMatch(html, /Private draft|Снять с публикации/);
+  const draftHtml = renderToStaticMarkup(React.createElement(LiveOwnServices, { drafts: true }));
+  assert.match(draftHtml, /Private draft|Удалить черновик/);
+  assert.doesNotMatch(draftHtml, /Public service/);
 });

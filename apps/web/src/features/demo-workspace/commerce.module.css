@@ -99,3 +99,15 @@ dialog.previewDialog { padding: clamp(14px, 4vw, 24px); }
 .previewDialog :global(.service-card) { box-shadow: none; }
 .previewDialog :global(.service-cover-photo) { position: relative; }
 .previewDialog :global(.service-cover-photo img) { object-fit: contain; }
+
+.editorPanel .exampleList { gap: 6px; min-width: 0; }
+.editorPanel .exampleList legend { margin-bottom: 4px; }
+.editorPanel .exampleList .check { margin: 0; min-height: 34px; align-items: center; }
+.editorPanel .exampleList .check input { margin-top: 0; }
+.editorPanel .editorSectionTitle { font-size: 15px; font-weight: 650; margin: 0; }
+.editorPhoto { display: grid; gap: 10px; margin-top: 20px; }
+.editorPhoto p { margin: 0; overflow-wrap: anywhere; }
+.photoActions, .editorNav { display: flex; flex-wrap: wrap; gap: 10px; }
+.photoActions svg { width: 18px; height: 18px; }
+.editorNav { margin-bottom: 16px; }
+.editorPanel .unsavedEditor { margin-top: 12px; }

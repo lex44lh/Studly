@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { LiveState, useLiveResource } from "@/features/live/shared";
 import { useWrite } from "@/features/live-commerce/useWrite";
 import { ApiError, apiErrorMessage } from "@/lib/api/client";
-import { payoutsClient, type PayoutDetailsInput } from "@/lib/api/payouts";
+import { payoutDetailsClient, type PayoutDetailsInput } from "@/lib/api/payouts";
 import styles from "@/features/demo-workspace/account.module.css";
 
-export function PayoutDetails() {
+export function PayoutDetailsPanel() {
   const panel = useRef<HTMLDetailsElement>(null);
-  const resource = useLiveResource("performer-payout-details", payoutsClient.details);
+  const resource = useLiveResource("performer-payout-details", payoutDetailsClient.get);
   const [draft, setDraft] = useState<PayoutDetailsInput | null>(null);
-  const [saved, setSaved] = useState<Awaited<ReturnType<typeof payoutsClient.details>> | null>(null);
+  const [saved, setSaved] = useState<Awaited<ReturnType<typeof payoutDetailsClient.get>> | null>(null);
   const write = useWrite("performer-payout-details");
 
   useEffect(() => {
@@ -31,10 +31,10 @@ export function PayoutDetails() {
   return <details className={styles.panel} id="payout-details" ref={panel}>
     <summary className={styles.disclosure}>Реквизиты для выплат</summary>
     {!resource.data ? <LiveState error={resource.error} loading={resource.loading} retry={resource.reload} /> :
-      draft ? <form className={styles.profileForm} autoComplete="off" onSubmit={async event => {
+      draft ? <form className={`${styles.profileForm} ${styles.payoutForm}`} autoComplete="off" onSubmit={async event => {
         event.preventDefault();
         const result = await write.run("save", (_key, signal) =>
-          payoutsClient.saveDetails({ ...draft, recipient_name: draft.recipient_name.trim() }, signal));
+          payoutDetailsClient.save({ ...draft, recipient_name: draft.recipient_name.trim() }, signal));
         if (result?.ok) {
           setSaved(result.value);
           setDraft(null);
@@ -49,6 +49,7 @@ export function PayoutDetails() {
           <label className={styles.field}><span>БИК</span><input value={draft.bik} required inputMode="numeric"
             pattern="[0-9]{9}" maxLength={9} title="9 цифр" onChange={event => setDraft({ ...draft, bik: event.target.value })} /></label>
         </fieldset>
+        <a className={styles.textLink} href="/help#payout-details">Где найти номер счёта и БИК</a>
         <div className={styles.payoutActions}>
           <button type="submit" className={styles.primary} disabled={write.busy || !draft.recipient_name.trim()}>
             {write.unknown ? "Повторить сохранение" : "Сохранить реквизиты"}

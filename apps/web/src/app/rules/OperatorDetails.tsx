@@ -17,7 +17,7 @@ export function OperatorDetails({ children }: { children: ReactNode }) {
   return <details ref={details} id="operator" className={styles.operator}>
     <summary className={styles.linkCard}>
       <span className={styles.cardIcon}><Icon name="book" /></span>
-      <strong>Контакты и реквизиты</strong><Icon name="arrow" />
+      <strong>Контакты оператора STUDLY</strong><Icon name="arrow" />
     </summary>
     {children}
   </details>;

@@ -5,6 +5,7 @@ const documentTitles = {
   privacy: "Политика обработки персональных данных",
   "performer-terms": "Условия для исполнителей",
   "data-consent": "Согласие на обработку персональных данных",
+  cookies: "Использование cookies",
 } as const;
 
 type DocumentId = keyof typeof documentTitles;
@@ -16,6 +17,7 @@ const documentDescriptions: Record<DocumentId, string> = {
   privacy: "Какие персональные данные обрабатывает STUDLY и как обратиться по вопросам их обработки.",
   "performer-terms": "Требования к исполнителям, размещению предложений и модерации.",
   "data-consent": "Обработка добровольно предоставленных сведений профиля.",
+  cookies: "Cookies и локальные данные в браузере.",
 };
 
 export function getLegalDocumentInfo(slug: string) {

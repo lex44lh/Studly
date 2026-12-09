@@ -5,13 +5,13 @@ import { useSearchParams } from "next/navigation";
 import { useDemoCatalog } from "@/features/demo-workspace/catalog";
 import { demoMode, money } from "@/lib/api/catalog";
 import { servicesClient } from "@/lib/api/services";
-import { liveSearchQuery } from "@/features/live-services/search";
+import { exactCatalogSubject, liveSearchQuery, suggestCatalogSubjects } from "@/features/live-services/search";
 import LiveFavoriteFeedback from "@/features/live-services/LiveFavoriteFeedback";
-import { ApiError, apiErrorMessage, pagePath } from "@/lib/api/client";
+import { ApiError, apiErrorMessage, apiRequest, pagePath } from "@/lib/api/client";
 import BrandMark from "@/components/BrandMark";
 import { useApiResource } from "@/components/catalog/ApiState";
 import { SearchFilters } from "@/components/catalog/SearchFilters";
-import { subjects } from "@/lib/catalog/taxonomy";
+import { catalogSubjects } from "@/lib/catalog/taxonomy";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { Icon } from "@/components/studly/Icon";
 import { Button, StatusPanel } from "@/components/studly/primitives";
@@ -20,14 +20,21 @@ import {
   type SearchFilters as FilterValues, type SortOption,
 } from "@/lib/catalog/search";
 
-type CatalogFilters = Omit<FilterValues, "query">;
+type CatalogFilters = Omit<FilterValues, "query"> & { helpType: string };
+type TaxonomyTerm = { id: string; name: string };
+const getTaxonomy = (resource: string, signal: AbortSignal) => demoMode ?
+  Promise.resolve({ results: [] as TaxonomyTerm[] }) :
+  apiRequest<{ results: TaxonomyTerm[] }>(`catalog/${resource}/`, { version: 2, signal });
+
+const getSubjects = (signal: AbortSignal) => getTaxonomy("subjects", signal);
+const getHelpTypes = (signal: AbortSignal) => getTaxonomy("help-types", signal);
 
 const defaultFilters: CatalogFilters = {
-  category: "", minPrice: "", maxPrice: "", duration: "any", rating47: false, sort: "relevance",
+  category: "", helpType: "", minPrice: "", maxPrice: "", duration: "any", rating47: false, sort: "relevance",
 };
 
-function filtersAreActive({ category, minPrice, maxPrice, duration, rating47, sort }: CatalogFilters) {
-  return Boolean(category || minPrice || maxPrice || duration !== "any" || rating47 || sort !== "relevance");
+function filtersAreActive({ category, helpType, minPrice, maxPrice, duration, rating47, sort }: CatalogFilters) {
+  return Boolean(category || helpType || minPrice || maxPrice || duration !== "any" || rating47 || sort !== "relevance");
 }
 
 function filterFields(values: FilterValues, update: (changes: Partial<CatalogFilters>) => void) {
@@ -61,7 +68,19 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
   const searchInput = useRef<HTMLInputElement>(null);
   const [page, setPage] = useState({ search: "", query: "" });
   const values = useMemo(() => ({ ...filters, query }), [filters, query]);
-  const serverQuery = liveSearchQuery(values);
+  const { data: serverSubjects } = useApiResource("subjects", getSubjects);
+  const { data: helpTypes } = useApiResource("help-types", getHelpTypes);
+  const serverTerm = (name: string) => serverSubjects?.results.find(term => term.name === name || term.id === name);
+  const queryFor = (current: CatalogFilters) => {
+    const exact = !current.category ? exactCatalogSubject(query) : undefined;
+    const category = current.category || exact || "";
+    const subject = serverTerm(category);
+    const params = new URLSearchParams(liveSearchQuery({ ...current, category: subject ? "" : category, query: exact ? "" : query }));
+    if (subject) params.set("subject", subject.id);
+    if (current.helpType) params.set("help_type", current.helpType);
+    return params.toString();
+  };
+  const serverQuery = queryFor(filters);
   const requestQuery = demoMode ? searchRequestQuery(query, page) : page.search === serverQuery && page.query ? page.query : serverQuery;
   const price = validatePriceRange(minPrice, maxPrice);
   const priceError = price.error;
@@ -70,10 +89,12 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
 
   const sourceServices = useMemo(() => demoMode ? services : (data?.results ?? []).map(service => ({
     id: service.id, title: service.title, description: service.description, price: money(service.price_amount, service.currency),
-    priceNumber: Number(service.price_amount), seller: service.performer.name, rating: "", category: service.category, profileId: service.performer.id,
+    priceNumber: Number(service.price_amount), seller: service.performer.name, rating: service.rating?.average?.toLocaleString("ru-RU") ?? "", category: service.category, profileId: service.performer.id,
     duration: `${service.duration_days} дн.`, durationDays: service.duration_days, included: service.included, isDemo: service.is_demo,
   })), [data, services]);
 
+  const subjectChoices = catalogSubjects;
+  const suggestions = !demoMode && !category ? suggestCatalogSubjects(query) : [];
   const dialogFilters = draftFilters ?? filters;
   const dialogPriceError = validatePriceRange(dialogFilters.minPrice, dialogFilters.maxPrice).error;
   const filteredServices = useMemo(() => demoMode ? filterSearchServices(sourceServices, values, true) : sourceServices, [sourceServices, values]);
@@ -83,7 +104,7 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
     setPage({ search: "", query: "" });
   };
   const applyFilters = (next: CatalogFilters) => {
-    if (liveSearchQuery({ ...next, query }) !== serverQuery) setPage({ search: "", query: "" });
+    if (queryFor(next) !== serverQuery) setPage({ search: "", query: "" });
     setFilters(next);
   };
   const updateFilters = (changes: Partial<CatalogFilters>) => applyFilters({ ...filters, ...changes });
@@ -112,6 +133,10 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         {query && <button className="icon-btn clear-search" type="button" aria-label="Очистить поиск" onClick={() => { updateQuery(""); searchInput.current?.focus(); }}><Icon name="close" /></button>}
         <Button type="submit" className="search-submit" aria-label="Найти услуги"><span className="button-label">Найти</span><Icon name="arrow" /></Button>
       </form>
+      {suggestions.length > 0 && <div className="search-subject-suggestions" aria-label="Подсказки по предметам">
+        {suggestions.map(subject => <button key={subject} type="button" className="category-chip"
+          onClick={() => { updateQuery(""); updateFilters({ category: subject }); }}>{subject}</button>)}
+      </div>}
 
       {demoMode ? <nav className="category-list" aria-label="Категории услуг">
         <button className="category-chip" type="button" aria-pressed={!category} onClick={() => updateFilters({ category: "" })}><Icon name="grid" />Все услуги</button>
@@ -121,8 +146,8 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
       </nav> : <div className="live-subject-picker"><label htmlFor="live-category">Предмет</label>
         <select id="live-category" value={category} onChange={event => updateFilters({ category: event.target.value })}>
           <option value="">Все предметы</option>
-          {category && !subjects.some(subject => subject === category) && <option value={category}>{category}</option>}
-          {subjects.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+          {category && !subjectChoices.some(subject => subject === category) && <option value={category}>{category}</option>}
+          {subjectChoices.map(subject => <option key={subject} value={subject}>{subject}</option>)}
         </select>
       </div>}
 
@@ -163,7 +188,7 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
             <div className="service-grid">
               {filteredServices.map(service => <CampusServiceCard key={service.id} id={service.id} title={service.title}
                 description={service.description} category={service.category} price={service.price} seller={service.seller}
-                profileId={service.profileId} duration={service.duration} rating={demoMode ? service.rating : undefined}
+                profileId={service.profileId} duration={service.duration} rating={service.rating || undefined}
                 isDemo={demoMode || ("isDemo" in service && Boolean(service.isDemo))} />)}
             </div>
           ) : (
@@ -191,6 +216,12 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         }}>
           <div className="filter-dialog-head"><h2 id="search-filter-title">Фильтры</h2><button type="button" className="icon-btn" aria-label="Закрыть фильтры" onClick={() => filterDialog.current?.close()}><Icon name="close" /></button></div>
           <SearchFilters {...filterFields({ ...dialogFilters, query }, updateDraftFilters)} />
+          {!!helpTypes?.results.length && <label>Вид помощи
+            <select value={dialogFilters.helpType} onChange={event => updateDraftFilters({ helpType: event.target.value })}>
+              <option value="">Все виды</option>
+              {helpTypes.results.map(term => <option key={term.id} value={term.id}>{term.name}</option>)}
+            </select>
+          </label>}
           <div className="dialog-actions">
             <Button type="button" variant="secondary" onClick={() => setDraftFilters(defaultFilters)} disabled={!filtersAreActive(dialogFilters)}>Сбросить</Button>
             <Button type="submit" className="filter-apply" disabled={Boolean(dialogPriceError)}>Показать услуги</Button>

@@ -1,60 +1,80 @@
 import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
 
+type Balance = Record<"accrued" | "held" | "available" | "reserved" | "paid" | "deficit", string>;
+export type PayoutSummary = {
+  account_id: number;
+  currency: "RUB";
+  confirmed_order_count: number;
+  requests_enabled?: boolean;
+  details_enabled?: boolean;
+} & ({ mode: "unavailable"; balance: null } | { mode: "sandbox"; balance: Balance } | { mode: "manual"; balance: Balance | null });
+
 const statuses = ["requested", "processing", "paid", "failed", "cancelled"] as const;
-const amounts = ["accrued", "held", "available", "reserved", "paid", "deficit"] as const;
-const money = /^\d+\.\d{2}$/;
-const time = (value: string) => typeof value === "string" && Number.isFinite(Date.parse(value));
-const invalid = (): never => { throw new ApiError(502, null); };
-const detailsPath = "performer/payout-details/";
-const historyPath = "performer/payouts/";
-
-type Payout = { id: number; amount: string; status: (typeof statuses)[number]; created_at: string; updated_at: string };
-type Summary = {
-  account_id: number; currency: "RUB"; mode: "unavailable" | "sandbox" | "manual";
-  balance: Record<(typeof amounts)[number], string> | null; details_enabled?: boolean; requests_enabled?: boolean;
+export type PayoutRequest = {
+  id: number;
+  amount: string;
+  status: typeof statuses[number];
+  created_at: string;
+  updated_at: string;
 };
-type Details = { details: { recipient_name: string; masked_account: string; bik: string; updated_at: string } | null };
-type History = { results: Payout[]; count: number; next: string | null; previous: string | null };
-export type PayoutDetailsInput = { recipient_name: string; account_number: string; bik: string };
+type PayoutPage = { count: number; next: string | null; previous: string | null; results: PayoutRequest[] };
 
-function readPayout(value: Payout) {
-  if (!value || !Number.isSafeInteger(value.id) || value.id < 1 || typeof value.amount !== "string" ||
-    !money.test(value.amount) || !statuses.includes(value.status) || !time(value.created_at) || !time(value.updated_at)) invalid();
-  return value;
-}
+const resource = "performer/payouts/";
+const amount = /^\d+\.\d{2}$/;
+const balanceFields = ["accrued", "held", "available", "reserved", "paid", "deficit"] as const;
+const invalid = () => { throw new ApiError(502, null); };
 
-function readDetails(value: Details) {
-  if (!value || (value.details !== null && (!value.details || typeof value.details.recipient_name !== "string" ||
-    !/^•••• [0-9]{4}$/.test(value.details.masked_account) || !/^[0-9]{9}$/.test(value.details.bik) ||
-    !time(value.details.updated_at)))) invalid();
-  return value;
+function readPayout(row: PayoutRequest) {
+  if (!row || !Number.isSafeInteger(row.id) || row.id <= 0 || typeof row.amount !== "string" || !amount.test(row.amount) ||
+    !statuses.includes(row.status) || !Number.isFinite(Date.parse(row.created_at)) ||
+    !Number.isFinite(Date.parse(row.updated_at))) invalid();
+  return row;
 }
 
 export const payoutsClient = {
-  async summary(viewer: number, signal: AbortSignal) {
-    const value = await apiRequest<Summary>("performer/payout-balance/", { signal });
-    if (!value || value.account_id !== viewer || value.currency !== "RUB" ||
-      !["unavailable", "sandbox", "manual"].includes(value.mode) ||
-      [value.details_enabled, value.requests_enabled].some(flag => flag !== undefined && typeof flag !== "boolean")) invalid();
-    if (value.balance !== null && (!value.balance || amounts.some(key => typeof value.balance![key] !== "string" || !money.test(value.balance![key])))) invalid();
-    return value;
+  async summary(actor: number, signal?: AbortSignal) {
+    const data = await apiRequest<PayoutSummary>("performer/payout-balance/", { signal });
+    if (!data || data.account_id !== actor || data.currency !== "RUB" ||
+      !Number.isSafeInteger(data.confirmed_order_count) || data.confirmed_order_count < 0 ||
+      (!["unavailable", "sandbox", "manual"].includes(data.mode)) ||
+      [data.requests_enabled, data.details_enabled].some(flag => flag !== undefined && typeof flag !== "boolean")) invalid();
+    const balance = data.balance;
+    const expectsBalance = data.mode === "sandbox" || (data.mode === "manual" && data.requests_enabled);
+    if (expectsBalance ? !balance || balanceFields.some(key => typeof balance[key] !== "string" || !amount.test(balance[key])) :
+      balance !== null) invalid();
+    return data;
   },
-  async history(cursor: string | null, signal: AbortSignal) {
-    const value = await apiRequest<History>(cursor ? pagePath(cursor, historyPath) : historyPath, { signal });
-    if (!value || !Array.isArray(value.results) || !Number.isSafeInteger(value.count) || value.count < 0 ||
-      ![value.next, value.previous].every(link => link === null || typeof link === "string")) invalid();
-    if (value.next) pagePath(value.next, historyPath);
-    if (value.previous) pagePath(value.previous, historyPath);
-    value.results.forEach(readPayout);
-    return value;
+  async history(page: string | null, signal?: AbortSignal) {
+    const data = await apiRequest<PayoutPage>(page ? pagePath(page, resource) : resource, { signal });
+    if (!data || !Number.isSafeInteger(data.count) || data.count < 0 || !Array.isArray(data.results)) invalid();
+    if (data.next !== null) pagePath(data.next, resource);
+    if (data.previous !== null) pagePath(data.previous, resource);
+    data.results.forEach(readPayout);
+    return data;
   },
-  async request(amount: string, key: string, signal: AbortSignal) {
-    return readPayout(await apiMutation<Payout>(historyPath, "POST", { amount, request_key: key }, signal));
+  async request(value: string, key: string, signal: AbortSignal) {
+    return readPayout(await apiMutation<PayoutRequest>(resource, "POST", { amount: value, request_key: key }, signal));
   },
-  async details(signal: AbortSignal) {
-    return readDetails(await apiRequest<Details>(detailsPath, { signal }));
+};
+
+export type PayoutDetailsInput = { recipient_name: string; account_number: string; bik: string };
+type PayoutDetails = {
+  details: { recipient_name: string; masked_account: string; bik: string; updated_at: string } | null;
+};
+const detailsResource = "performer/payout-details/";
+
+function readDetails(value: PayoutDetails) {
+  if (!value || (value.details !== null && (!value.details || typeof value.details.recipient_name !== "string" ||
+    !/^•••• [0-9]{4}$/.test(value.details.masked_account) || !/^[0-9]{9}$/.test(value.details.bik) ||
+    !Number.isFinite(Date.parse(value.details.updated_at))))) invalid();
+  return value;
+}
+
+export const payoutDetailsClient = {
+  async get(signal?: AbortSignal) {
+    return readDetails(await apiRequest<PayoutDetails>(detailsResource, { signal }));
   },
-  async saveDetails(input: PayoutDetailsInput, signal: AbortSignal) {
-    return readDetails(await apiMutation<Details>(detailsPath, "PUT", input, signal));
+  async save(data: PayoutDetailsInput, signal: AbortSignal) {
+    return readDetails(await apiMutation<PayoutDetails>(detailsResource, "PUT", data, signal));
   },
 };

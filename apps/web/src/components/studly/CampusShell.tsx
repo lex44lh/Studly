@@ -3,10 +3,12 @@
 import { useOptionalDemoWorkspace } from "@/features/demo-workspace/Provider";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CAMPUS_THEME_KEY } from "@/lib/campus-theme";
 import BrandMark from "@/components/BrandMark";
 import { useAuth } from "@/context/AuthContext";
+import { notificationsClient, notificationsReadEvent } from "@/lib/api/notifications";
+import { CookieNotice } from "./CookieNotice";
 import { accountClient } from "@/lib/api/account";
 import { useLiveResource } from "@/features/live/shared";
 import { demoMode } from "@/lib/data-mode";
@@ -111,18 +113,19 @@ export function CampusShell({ children, skipLabel = "Перейти к ката�
         {!onboarding && !administration && <nav className="desktop-nav" aria-label="Основная навигация">{navigation.slice(0, 4).map(item => <Link key={item.href} href={item.href} className={`nav-item${item.href === activeHref ? " is-active" : ""}`} aria-current={currentFor(item.href)}>{item.label}</Link>)}</nav>}
         <div className="header-actions">
           {demoMode && <span className="demo-label" title="Демонстрационные данные. Реальных заказов и платежей нет.">ДЕМО</span>}
-          {!onboarding && !administration && <Link href="/notifications" className="icon-btn" aria-label="Уведомления" title="Уведомления" aria-current={pathname === "/notifications" ? "page" : undefined}><Icon name="bell" /></Link>}
+          {!onboarding && !administration && <NotificationBell authenticated={state.status === "authenticated" && !demoMode} current={pathname === "/notifications"} />}
           <button type="button" className="icon-btn theme-toggle" onClick={toggleTheme} aria-label="Переключить светлую и тёмную тему"><span className="theme-light-icon"><Icon name="moon" /></span><span className="theme-dark-icon"><Icon name="sun" /></span></button>
           <button type="button" className="icon-btn menu-toggle" onClick={() => { menu.current?.showModal(); menu.current?.focus(); setMenuOpened(true); }} aria-label="Открыть меню"><Icon name="menu" /></button>
         </div>
       </header>
       <main className="workspace" id="campus-content" tabIndex={-1}>{children}</main>
       {!onboarding && !administration && <nav className="bottom-nav" aria-label="Нижняя навигация">{navigation.map(item => <Link key={item.href} href={item.href} className={`bottom-item${item.href === activeHref ? " is-active" : ""}`} aria-current={currentFor(item.href)}><Icon name={item.icon} /><span>{item.label}</span></Link>)}</nav>}
+      {!demoMode && !onboarding && !administration && !pathname.startsWith("/chats/") && <CookieNotice />}
       <dialog ref={menu} className="menu-dialog" tabIndex={-1} onClose={() => setMenuOpened(false)} aria-labelledby="campus-menu-title" onClick={event => { if (event.target === event.currentTarget) menu.current?.close(); }}>
         <div className="dialog-inner"><div className="dialog-heading"><h2 id="campus-menu-title">Меню STUDLY</h2><button type="button" className="icon-btn" aria-label="Закрыть меню" onClick={() => menu.current?.close()}><Icon name="close" /></button></div>
           {(onboarding || administration) && <nav className="menu-links" aria-label="Основные страницы">{navigation.slice(0, 4).map(({ href, label }) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>}
           <h3 className="campus-menu-subtitle">Мой аккаунт</h3>
-          <nav className="menu-links" aria-label="Мой аккаунт">{[...accountLinks, ...(canPerform ? [["/statistics", "Статистика"], ["/payouts", "Выплаты"]] : [])].map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
+          <nav className="menu-links" aria-label="Мой аккаунт">{[...accountLinks, ...(canPerform ? [["/my-services", "Мои услуги"], ["/statistics", "Статистика"], ["/payouts", "Выплаты"]] : [])].map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
           <h3 className="campus-menu-subtitle">О платформе</h3>
           <nav className="menu-links" aria-label="О платформе">{platformLinks.map(([href, label]) => <Link key={href} href={href} onClick={() => menu.current?.close()}>{label}</Link>)}</nav>
           {workspace?.state?.account && <p className="page-muted">Демо-аккаунт · {workspace.state.account.name} · {workspace.state.account.activeRole === "customer" ? "Ищу помощь" : "Оказываю услуги"}</p>}
@@ -132,4 +135,20 @@ export function CampusShell({ children, skipLabel = "Перейти к ката�
       </dialog>
     </div>
   </div>;
+}
+
+function NotificationBell({ authenticated, current }: { authenticated: boolean; current: boolean }) {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!authenticated) return;
+    const update = () => setRevision(value => value + 1);
+    window.addEventListener(notificationsReadEvent, update);
+    return () => window.removeEventListener(notificationsReadEvent, update);
+  }, [authenticated]);
+  const { data: count } = useLiveResource(authenticated ? `notification-count:${revision}` : null, notificationsClient.unreadCount, 20000);
+  const unread = count || 0;
+  const label = unread > 99 ? "Уведомления, более 99 непрочитанных" : unread ? `Уведомления, непрочитанных ${unread}` : "Уведомления";
+  return <Link href="/notifications" className="icon-btn notification-bell" aria-label={label} title={label} aria-current={current ? "page" : undefined}>
+    <Icon name="bell" />{unread > 0 && <span className="notification-bell-count" aria-hidden="true">{unread > 99 ? "99+" : unread}</span>}
+  </Link>;
 }

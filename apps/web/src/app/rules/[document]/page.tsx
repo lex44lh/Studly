@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import styles from "../../information.module.css";
 import { getLegalDocument, getLegalDocumentInfo } from "../publication";
-import { getLegalPreviewSections } from "../preview";
+import { cookieInformation, getLegalPreviewSections, legalPreviewEnabled } from "../preview";
 
 export default async function LegalDocumentPage({ params }: { params: Promise<{ document: string }> }) {
   const { document } = await params;
@@ -12,7 +12,8 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
   const preview = published ? null : getLegalPreviewSections(document);
 
   if (document === "data-consent" && !published && !preview) notFound();
-  const sections = published?.sections ?? preview;
+  const cookies = document === "cookies";
+  const sections = published?.sections ?? (cookies ? cookieInformation : preview);
   return (
     <div className={`campus-page ${styles.page}`}>
       <header className={styles.heading}>
@@ -20,7 +21,7 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
         <h1 className="page-heading">{info.title}</h1>
         {published ? (
           <p className="page-muted">Редакция {published.version} от <time dateTime={published.effectiveDate}>{published.effectiveDate}</time></p>
-        ) : <p className={styles.status}>{preview ? "Черновик для согласования" : "Действующая редакция ещё не опубликована"}</p>}
+        ) : !cookies && <p className={styles.status}>{preview && legalPreviewEnabled() ? "Черновик для согласования" : preview ? "Проект документа. Действующая редакция ещё не опубликована." : "Действующая редакция ещё не опубликована"}</p>}
       </header>
       <article className={`page-panel ${styles.document}`}>
         {sections ? sections.map(section => (
@@ -32,7 +33,7 @@ export default async function LegalDocumentPage({ params }: { params: Promise<{ 
       </article>
       <nav className="page-actions page-section" aria-label="Связанные разделы">
         <Link href="/rules" className="page-button-secondary">Все документы</Link>
-        {document === "privacy" && (published || preview) && <Link href="/rules/data-consent">Согласие на обработку данных профиля</Link>}
+        {document === "privacy" && (published || legalPreviewEnabled()) && <Link href="/rules/data-consent">Согласие на обработку данных профиля</Link>}
       </nav>
     </div>
   );
