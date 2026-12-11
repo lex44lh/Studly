@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useDemoCatalog } from "@/features/demo-workspace/catalog";
-import { demoMode, money } from "@/lib/api/catalog";
+import { demoMode, money, ratingLabel } from "@/lib/api/catalog";
 import { servicesClient } from "@/lib/api/services";
 import { exactCatalogSubject, liveSearchQuery, suggestCatalogSubjects } from "@/features/live-services/search";
 import LiveFavoriteFeedback from "@/features/live-services/LiveFavoriteFeedback";
@@ -57,11 +57,11 @@ function SearchSkeleton() {
   );
 }
 
-function SearchContent({ initialQuery, initialCategory = "", compact = false }: { initialQuery: string; initialCategory?: string; compact?: boolean }) {
+function SearchContent({ initialQuery, initialCategory = "", initialHelpType = "", compact = false }: { initialQuery: string; initialCategory?: string; initialHelpType?: string; compact?: boolean }) {
   const services = useDemoCatalog();
   const categories = [...new Set(services.map(service => service.category))];
   const [query, setQuery] = useState(initialQuery);
-  const [filters, setFilters] = useState<CatalogFilters>(() => ({ ...defaultFilters, category: initialCategory }));
+  const [filters, setFilters] = useState<CatalogFilters>(() => ({ ...defaultFilters, category: initialCategory, helpType: initialHelpType }));
   const [draftFilters, setDraftFilters] = useState<CatalogFilters | null>(null);
   const { category, minPrice, maxPrice, duration, rating47, sort } = filters;
   const filterDialog = useRef<HTMLDialogElement>(null);
@@ -72,10 +72,12 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
   const { data: helpTypes } = useApiResource("help-types", getHelpTypes);
   const serverTerm = (name: string) => serverSubjects?.results.find(term => term.name === name || term.id === name);
   const queryFor = (current: CatalogFilters) => {
-    const exact = !current.category ? exactCatalogSubject(query) : undefined;
+    const exact = exactCatalogSubject(query);
     const category = current.category || exact || "";
     const subject = serverTerm(category);
-    const params = new URLSearchParams(liveSearchQuery({ ...current, category: subject ? "" : category, query: exact ? "" : query }));
+    const matchesSubject = exact && (exact === category || exact === subject?.name);
+    const params = new URLSearchParams(liveSearchQuery({ ...current, category: subject ? "" : category,
+      query: matchesSubject ? "" : query }));
     if (subject) params.set("subject", subject.id);
     if (current.helpType) params.set("help_type", current.helpType);
     return params.toString();
@@ -89,11 +91,13 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
 
   const sourceServices = useMemo(() => demoMode ? services : (data?.results ?? []).map(service => ({
     id: service.id, title: service.title, description: service.description, price: money(service.price_amount, service.currency),
-    priceNumber: Number(service.price_amount), seller: service.performer.name, rating: service.rating?.average?.toLocaleString("ru-RU") ?? "", category: service.category, profileId: service.performer.id,
+    priceNumber: Number(service.price_amount), seller: service.performer.name, rating: ratingLabel(service.seller_rating) ?? "", category: service.category, profileId: service.performer.id,
     duration: `${service.duration_days} дн.`, durationDays: service.duration_days, included: service.included, isDemo: service.is_demo,
+    serviceRating: ratingLabel(service.rating),
   })), [data, services]);
 
-  const subjectChoices = catalogSubjects;
+  const subjectChoices = [...new Set([...(serverSubjects?.results.map(term => term.name) ?? []), ...catalogSubjects])];
+  const helpTypeChoices = helpTypes?.results ?? [];
   const suggestions = !demoMode && !category ? suggestCatalogSubjects(query) : [];
   const dialogFilters = draftFilters ?? filters;
   const dialogPriceError = validatePriceRange(dialogFilters.minPrice, dialogFilters.maxPrice).error;
@@ -112,6 +116,10 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
   const updateDraftFilters = (changes: Partial<CatalogFilters>) => {
     setDraftFilters(current => current && { ...current, ...changes });
   };
+  const selectSuggestedSubject = (subject: string) => {
+    updateQuery("");
+    updateFilters({ category: subject });
+  };
   const openFilters = () => {
     filterDialog.current?.showModal();
     setDraftFilters(filters);
@@ -125,7 +133,11 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
         <div className="intro-art" aria-hidden="true"><BrandMark size={120} /></div>
       </section>}
 
-      <form className="search-form" role="search" onSubmit={event => { event.preventDefault(); if (window.matchMedia("(pointer: coarse)").matches) searchInput.current?.blur(); }}>
+      <form className="search-form" role="search" onSubmit={event => {
+        event.preventDefault();
+        if (!filteredServices.length && suggestions.length === 1) selectSuggestedSubject(suggestions[0]);
+        if (window.matchMedia("(pointer: coarse)").matches) searchInput.current?.blur();
+      }}>
         <Icon name="search" />
         <label className="sr-only" htmlFor="service-search">{demoMode ? "Поиск услуг и исполнителей" : "Поиск по названию и описанию услуг"}</label>
         <input ref={searchInput} className="search-input" id="service-search" type="search" value={query}
@@ -135,7 +147,7 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
       </form>
       {suggestions.length > 0 && <div className="search-subject-suggestions" aria-label="Подсказки по предметам">
         {suggestions.map(subject => <button key={subject} type="button" className="category-chip"
-          onClick={() => { updateQuery(""); updateFilters({ category: subject }); }}>{subject}</button>)}
+          onClick={() => selectSuggestedSubject(subject)}>{subject}</button>)}
       </div>}
 
       {demoMode ? <nav className="category-list" aria-label="Категории услуг">
@@ -173,10 +185,13 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
 
           {!demoMode && <LiveFavoriteFeedback />}
           <div className="active-filters">
+            {filters.helpType && <button type="button" onClick={() => updateFilters({ helpType: "" })} aria-label="Сбросить вид помощи">
+              {helpTypeChoices.find(item => item.id === filters.helpType)?.name ?? "Вид помощи"}<Icon name="close" />
+            </button>}
             {category && <button type="button" onClick={() => updateFilters({ category: "" })} aria-label={`Убрать категорию ${category}`}>{category}<Icon name="close" /></button>}
             {!priceError && (minPrice || maxPrice) && <button type="button" onClick={() => updateFilters({ minPrice: "", maxPrice: "" })}>Цена: {minPrice || "0"}–{maxPrice || "∞"} ₽<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
             {duration !== "any" && <button type="button" onClick={() => updateFilters({ duration: "any" })}>До {duration} {duration === "1" ? "дня" : "дней"}<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
-            {demoMode && rating47 && <button type="button" onClick={() => updateFilters({ rating47: false })}>Рейтинг 4,7+<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
+            {rating47 && <button type="button" onClick={() => updateFilters({ rating47: false })}>Рейтинг 4,7+<span className="sr-only"> — убрать фильтр</span><Icon name="close" /></button>}
           </div>
 
           {priceError ? <StatusPanel kind="empty" title="Проверьте диапазон цены"><p>{priceError}</p></StatusPanel> : !demoMode && !data ? error ? (
@@ -189,6 +204,7 @@ function SearchContent({ initialQuery, initialCategory = "", compact = false }: 
               {filteredServices.map(service => <CampusServiceCard key={service.id} id={service.id} title={service.title}
                 description={service.description} category={service.category} price={service.price} seller={service.seller}
                 profileId={service.profileId} duration={service.duration} rating={service.rating || undefined}
+                serviceRating={"serviceRating" in service && typeof service.serviceRating === "string" ? service.serviceRating : undefined}
                 isDemo={demoMode || ("isDemo" in service && Boolean(service.isDemo))} />)}
             </div>
           ) : (
@@ -236,7 +252,8 @@ function SearchWithQuery({ initialCategory, compact }: { initialCategory?: strin
   const searchParams = useSearchParams();
   const query = searchParams.get("q") ?? "";
   const category = initialCategory ?? searchParams.get("subject") ?? "";
-  return <SearchContent key={`${query}:${category}`} initialQuery={query} initialCategory={category} compact={compact} />;
+  const helpType = searchParams.get("help_type") ?? "";
+  return <SearchContent key={`${query}:${category}:${helpType}`} initialQuery={query} initialCategory={category} initialHelpType={helpType} compact={compact} />;
 }
 
 export default function SearchPage({ initialCategory, compact }: { initialCategory?: string; compact?: boolean }) {

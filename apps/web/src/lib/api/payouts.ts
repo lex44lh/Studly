@@ -1,6 +1,9 @@
 import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
 
-type Balance = Record<"accrued" | "held" | "available" | "reserved" | "paid" | "deficit", string>;
+export const payoutChanged = "studly:payout-changed";
+type Balance = Record<"accrued" | "held" | "available" | "reserved" | "paid" | "deficit", string> & {
+  next_available_at?: string | null; blocked?: string;
+};
 export type PayoutSummary = {
   account_id: number;
   currency: "RUB";
@@ -39,9 +42,11 @@ export const payoutsClient = {
       (!["unavailable", "sandbox", "manual"].includes(data.mode)) ||
       [data.requests_enabled, data.details_enabled].some(flag => flag !== undefined && typeof flag !== "boolean")) invalid();
     const balance = data.balance;
-    const expectsBalance = data.mode === "sandbox" || (data.mode === "manual" && data.requests_enabled);
-    if (expectsBalance ? !balance || balanceFields.some(key => typeof balance[key] !== "string" || !amount.test(balance[key])) :
-      balance !== null) invalid();
+    if ((data.mode === "sandbox" || data.requests_enabled) && !balance) invalid();
+    if (balance && (balanceFields.some(key => typeof balance[key] !== "string" || !amount.test(balance[key])) ||
+      (balance.blocked !== undefined && !amount.test(balance.blocked)) ||
+      (balance.next_available_at != null && !Number.isFinite(Date.parse(balance.next_available_at))))) invalid();
+    if (data.mode === "unavailable" && data.balance !== null) invalid();
     return data;
   },
   async history(page: string | null, signal?: AbortSignal) {

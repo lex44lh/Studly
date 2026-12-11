@@ -12,6 +12,10 @@
 
 ## Сеансы
 
+- [Рабочий Frontend в GitHub — 12.12.2026](git/2026-12-12_01-36_github-live-snapshot.md)
+
+- [Live. Перенос правок на рабочий снимок — 12.12.2026](frontend/api-integration/2026-12-12_01-10_live-publish-reconciliation.md)
+
 - [Live: правки чата, профиля, каталога и кабинета — 10.12.2026](frontend/api-integration/2026-12-10_02-18_live-feedback.md)
 
 - [Live: кнопка запроса возврата после дедлайна — 10.12.2026](frontend/api-integration/2026-12-10_00-37_refund-deadline.md)

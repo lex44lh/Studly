@@ -16,6 +16,7 @@ import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { allowedOrderActions, clearPurchaseIntent, discoverPurchaseIntent, outcomeUnknown, pendingPurchaseStorageKey, savePurchaseIntent, type OrderRole } from "./protocol";
 import { currentMessages, currentOrder, findPurchaseOrder, visibleMessages } from "./reconcile";
 import { useWrite } from "./useWrite";
+import { useReadConversation } from "./useReadConversation";
 import { ChatActions } from "./ChatActions";
 import { useChatPins } from "./chat-pins";
 import { CompletedService } from "./CompletedService";
@@ -26,6 +27,7 @@ import styles from "./commerce.module.css";
 const statuses = { pending_acceptance: "Ожидает согласия исполнителя", awaiting_payment: "Ожидает оплаты", cancelled: "Отменён заказчиком", declined: "Исполнитель отказался", result_review: "Результат на проверке", completed: "Выполнен" };
 const paymentLabels = { unpaid: "Не оплачен", registering: "Проверяем платёж", pending: "Ожидает подтверждения банка", declined: "Оплата отклонена", paid: "Оплачен", part_refund: "Деньги возвращены частично", refunded: "Деньги возвращены", reversed: "Списание отменено банком" };
 function orderLabel(order: OrderV2) {
+  if (order.fulfillment?.buyer_confirmed_at && !order.fulfillment.completed_at) return "Ожидает подтверждения исполнителя";
   return order.status === "awaiting_payment" && order.payment_status !== "unpaid"
     ? paymentLabels[order.payment_status] : statuses[order.status];
 }
@@ -184,6 +186,7 @@ function QuoteContent({ serviceId, extras, serviceRevision, performerId, onResto
     <WriteError error={quoteWrite.error} unknown={quoteWrite.unknown} />
     {quoteCurrent && <div className={styles.stack}><Snapshot value={quoteCurrent.value} />
       {serviceRevision !== undefined && quoteCurrent.value.service_revision !== serviceRevision && <p className={styles.note}>Редакция услуги изменилась. Показаны исходные условия сохранённого намерения; доступна только проверка или повтор с прежним ключом.</p>}
+      <p className={styles.note}>После первой отметки о выполнении у второй стороны есть 24 часа на ответ. Если участники согласны, заказ завершится сразу после второй отметки. Без ответа и открытого спора заказ завершится автоматически. Заработок исполнителя останется на удержании 72 часа.</p>
       <label className={styles.check}><input type="checkbox" checked={consent === quoteCurrent.value.quote_id} disabled={orderWrite.busy || storageBlocked} onChange={event => setConsent(event.target.checked ? quoteCurrent.value.quote_id : null)} /><span>Я ознакомлен и подтверждаю условия заказа.</span></label>
       <button type="button" className={styles.primary} disabled={consent !== quoteCurrent.value.quote_id || orderWrite.busy || storageBlocked || restoring} onClick={() => { void purchase(); }}>{orderWrite.busy ? "Создаём заказ…" : orderWrite.unknown || restoredAttempted ? "Повторить создание с прежним ключом" : "Создать заказ"}</button>
     </div>}
@@ -254,6 +257,9 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
       chat={<OrderChat id={order.id} />} reviewAllowed={false} />
     {order.refunded_amount && <p>{paymentLabels[order.payment_status]} · {money(order.refunded_amount, order.currency)}</p>}
     {order.buyer.id === viewer && <OrderReceipt order={order} />}
+    {order.performer.id === viewer && order.seller_fee_percent != null && <p className={styles.note}>
+      Комиссия исполнителя — {Number(order.seller_fee_percent)}%. Удержание заработка длится 72 часа с завершения заказа. <Link href="/payouts">Перейти к выплатам</Link>
+    </p>}
     {order.fulfillment && <FulfillmentActions order={order} viewer={viewer} onChanged={setUpdated} initialDispute={disputeOpen} />}
   </div>;
   const allowed = (allowedOrderActions(order, viewer) as OrderAction[])
@@ -291,6 +297,12 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
         <OrderChat id={order.id} />
       </section>
       <section><h2>Стоимость заказа</h2><Snapshot value={order} />
+        {!buyer && allowed.includes("accept") && <p className={styles.note}>
+          Комиссия при принятии заказа зависит от числа успешных заказов. До 20 — 10%, от 20 до 49 — 7%, от 50 — 5%. Вывод доступен через 72 часа после завершения.
+        </p>}
+        {!buyer && order.seller_fee_percent != null && <p className={styles.note}>
+          Ваша ставка комиссии по заказу — {Number(order.seller_fee_percent)}%. Заработок начисляется при завершении и удерживается 72 часа.
+        </p>}
         {(order.refunded_amount || (paymentLabels[order.payment_status] !== orderLabel(order) && (buyer || order.payment_status !== "unpaid"))) &&
           <p className={styles.note}>{paymentLabels[order.payment_status]}{order.refunded_amount && ` · ${money(order.refunded_amount, order.currency)}`}</p>}
         {checkout && order.payment_checkout_url && <a className="page-button" href={order.payment_checkout_url}>
@@ -354,7 +366,7 @@ function ConversationsContent() {
     return { page, rows, services: services?.results ?? [], orders: orders?.results ?? [] };
   }, [cursor, viewer, pinned]);
   const { data, error, loading, reload } = useLiveResource(`conversations:${cursor ?? ""}:${pinned.join(",")}`, load, 4000);
-  return <Frame title="Сообщения" back>{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
+  return <Frame title="Сообщения">{!data ? <LiveState error={error} loading={loading} retry={reload} /> : <>
     {!data.rows.length && <p className={styles.empty}>Переписок пока нет.</p>}
     <ul className={styles.list}>{data.rows.map(row => {
       const service = data.services.find(item => item.id === row.service_id);
@@ -366,7 +378,12 @@ function ConversationsContent() {
           <CampusServiceCover category={service?.category} className={styles.chatCover} />
         </span>
         <span className={styles.chatRowTitle}><strong>{row.peer?.display_name || row.title}</strong><small>{row.last_message?.text ?? (row.kind === "order" ? `Заказ №${row.order_id}` : "Обсуждение услуги")}</small>{(row.pinned ?? pinned.includes(row.id)) && <span className={styles.chatPinned}>Закреплён</span>}</span>
-        {price && <strong className={styles.chatPrice}>{displayMoney.format(Number(price))}</strong>}
+        <span className={styles.chatRowMeta}>
+          {price && <strong className={styles.chatPrice}>{displayMoney.format(Number(price))}</strong>}
+          {!!row.unread_count && <span className={styles.chatUnread} aria-label={`Непрочитанных сообщений: ${row.unread_count}`}>
+            {row.unread_count > 99 ? "99+" : row.unread_count}
+          </span>}
+        </span>
       </Link></li>;
     })}</ul>
     <Pagination next={data.page.next} previous={data.page.previous} select={setCursor} />
@@ -381,25 +398,6 @@ function ConversationContent({ id }: { id: string }) {
   if (!data.participant_ids.includes(viewer)) return <Frame title="Переписка"><p role="alert">Нет доступа к переписке.</p></Frame>;
   return <MessageStream conversation={data} viewer={viewer} reloadConversation={reload} />;
 }
-export function LiveConversationParticipant({ id }: { id: string }) {
-  return <LiveAccess><ConversationParticipant id={id} /></LiveAccess>;
-}
-
-function ConversationParticipant({ id }: { id: string }) {
-  const viewer = useViewer()!;
-  const resource = useLiveResource(`chat-participant:${id}`, async signal => {
-    const conversation = await commerceClient.conversation(id, signal);
-    if (!conversation.participant_ids.includes(viewer) || !conversation.order_id) throw new ApiError(404, null);
-    const order = await currentOrder(conversation.order_id, viewer, signal);
-    if (order.service_id !== conversation.service_id || !conversation.participant_ids.includes(order.buyer.id) ||
-      !conversation.participant_ids.includes(order.performer.id) || order.buyer.id === viewer) throw new ApiError(404, null);
-    return order.buyer.name;
-  });
-  return <Frame title="Профиль заказчика" back>
-    {resource.data ? <section className={styles.panel}><h2>{resource.data}</h2></section> :
-      <LiveState error={resource.error} loading={resource.loading} retry={resource.reload} />}
-  </Frame>;
-}
 function MessageStream({ conversation, viewer, reloadConversation }: { conversation: Conversation; viewer: number; reloadConversation: () => void }) {
   const id = conversation.id;
   const orderId = conversation.order_id;
@@ -412,13 +410,13 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
     && conversation.participant_ids.includes(candidate.performer.id) ? candidate : undefined;
   const service = serviceResource.data;
   const performerId = order?.performer.id ?? service?.performer.id;
-  const participantProfile = other && other === performerId && service ? `/profile/${other}`
-    : order?.buyer.id === other && other ? `/chats/${id}/participant` : null;
+  const participantProfile = other && other === performerId && service ? `/profile/${other}` : null;
   const knownParticipant = order?.performer.id === other ? order?.performer : order?.buyer.id === other ? order?.buyer : service?.performer.id === other ? service?.performer : undefined;
   const participant = conversation.peer ? { id: conversation.peer.id, name: conversation.peer.display_name } : knownParticipant;
   const price = orderId ? order?.total_amount : service?.price_amount;
   const completedHref = order?.status === "completed" ? `/service/${order.service_id}?order=${order.id}` : undefined;
-  const serviceHref = completedHref ?? (service ? `/service/${service.id}` : undefined);
+  const advertisedHref = `/service/${conversation.service_id}`;
+  const serviceHref = service ? advertisedHref : order ? completedHref ?? `/orders/${order.id}` : undefined;
   const history = useRef<{ rows: Message[]; anchor?: string }>({ rows: [] });
   const load = useCallback(async (signal: AbortSignal) => {
     const result = await visibleMessages(id, viewer, history.current.anchor, signal);
@@ -432,6 +430,7 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
   const [attachment, setAttachment] = useState<File>();
   const [attachmentError, setAttachmentError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+  const composerInput = useRef<HTMLTextAreaElement>(null);
   const write = useWrite(`message:${id}`);
   const following = useRef(true);
   const chat = useRef<HTMLElement>(null);
@@ -470,12 +469,18 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
   });
   const messages = [...timeline, ...orderNotices];
   const lastSequence = rows.at(-1)?.sequence;
+  let incomingSequence: number | undefined;
+  for (const row of rows) {
+    if (row.sender_id === other && row.status === "stored" && row.kind !== "system") incomingSequence = row.sequence;
+  }
+  useReadConversation(id, viewer, conversation.last_read_sequence, incomingSequence, stream);
   useLayoutEffect(() => {
     const viewport = stream.current;
     if (following.current && viewport) viewport.scrollTop = viewport.scrollHeight;
   }, [lastSequence, order?.revision]);
   async function send() {
     if (conversation.can_send === false || !data || (!text.trim() && !attachment) || text.length > 4000 || write.busy) return;
+    composerInput.current?.focus({ preventScroll: true });
     const signature = JSON.stringify([id, text, attachment?.name, attachment?.size, attachment?.lastModified]);
     const result = await write.run(signature, async (key, signal) => {
       const receipt = await commerceClient.send(id, key, text, signal, attachment);
@@ -498,7 +503,7 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
         {serviceHref ? <Link href={serviceHref}>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</Link>
           : <p>{conversation.title}{price && ` · ${displayMoney.format(Number(price))}`}</p>}
       </div>
-      <ChatActions id={id} viewer={viewer} conversation={conversation} onChanged={reloadConversation} profileHref={participantProfile}
+      <ChatActions id={id} viewer={viewer} conversation={conversation} onChanged={reloadConversation}
         disputeHref={order?.fulfillment?.actions.includes("dispute")
           ? `${completedHref ? `${completedHref}&` : `/orders/${order.id}?`}dispute=1#order-result` : undefined} />
     </header>
@@ -522,11 +527,17 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
             </li>;
             const mine = message.sender_id === viewer;
             const held = message.status === "held";
-            return <li key={message.id} className={mine ? styles.chatMine : styles.chatOther}>
+            const isRead = message.sequence <= (conversation.peer_last_read_sequence ?? 0);
+            return <li key={message.id} className={mine ? styles.chatMine : styles.chatOther} data-incoming-sequence={!mine && !held ? message.sequence : undefined}>
               <div className={styles.chatBubble}>
                 {message.text && <p>{message.text}</p>}
                 {message.attachment && !held && <MessageAttachment conversationId={id} file={message.attachment} />}
-                <time dateTime={message.created_at}>{shortTime.format(new Date(message.created_at))}</time>
+                <div className={styles.chatMessageMeta}><time dateTime={message.created_at}>{shortTime.format(new Date(message.created_at))}</time>
+                  {mine && !held && <span className={styles.chatReceipt} role="img"
+                    aria-label={isRead ? "Прочитано" : "Отправлено"} title={isRead ? "Прочитано" : "Отправлено"}>
+                    <Icon name="check" />{isRead && <Icon name="check" />}
+                  </span>}
+                </div>
               </div>
               {(!mine && asksToLeave(message.text)) && <p className={styles.chatNotice}>{outsideNotice}</p>}
               {held && mine && <div className={styles.chatNotice}><p>Сообщение не доставлено. {message.warning || outsideNotice}</p><HeldAppeal message={message} /></div>}
@@ -556,12 +567,12 @@ function MessageStream({ conversation, viewer, reloadConversation }: { conversat
           }} />
         <button type="button" className="page-button-secondary" aria-label="Прикрепить файл" title="Документы, фото, аудио и видео до 32 МиБ"
           disabled={conversation.can_send === false || write.busy || write.unknown} onClick={() => fileInput.current?.click()}><Icon name="paperclip" /></button>
-        <textarea className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={conversation.can_send === false || write.busy || write.unknown} onChange={event => setText(event.target.value)} onKeyDown={event => {
+        <textarea ref={composerInput} className={styles.chatInput} rows={1} aria-label="Сообщение" placeholder="Сообщение…" maxLength={4000} value={text} disabled={conversation.can_send === false} readOnly={write.busy || write.unknown} onChange={event => setText(event.target.value)} onKeyDown={event => {
           if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
           event.preventDefault();
           if (!event.repeat) event.currentTarget.form?.requestSubmit();
         }} />
-        <button className="page-button" type="submit" disabled={conversation.can_send === false || !data || (!text.trim() && !attachment) || write.busy} aria-label={write.unknown ? "Повторить отправку" : "Отправить"}><Icon name="arrow" /></button>
+        <button className="page-button" type="submit" disabled={conversation.can_send === false || !data || (!text.trim() && !attachment) || write.busy} aria-label={write.unknown ? "Повторить отправку" : "Отправить"} onMouseDown={event => event.preventDefault()}><Icon name="arrow" /></button>
       </div>
       <WriteError error={write.error} unknown={write.unknown} />
     </form>

@@ -8,10 +8,9 @@ import { useRef, useState } from "react";
 import { useChatPins } from "./chat-pins";
 import styles from "./commerce.module.css";
 
-export function ChatActions({ id, viewer, profileHref, disputeHref, conversation, onChanged }: {
+export function ChatActions({ id, viewer, disputeHref, conversation, onChanged }: {
   id: string;
   viewer: number;
-  profileHref: string | null;
   disputeHref?: string;
   conversation?: Conversation;
   onChanged?: () => void;
@@ -57,8 +56,6 @@ export function ChatActions({ id, viewer, profileHref, disputeHref, conversation
           <button type="button" className={styles.chatMore} aria-label="Закрыть" onClick={close}>×</button>
         </div>
         <Link href={synced ? `/help?chat=${id}#help-operator` : "/help#help-operator"} onClick={close}>Пожаловаться</Link>
-        {profileHref ? <Link href={profileHref} onClick={close}>Открыть профиль</Link>
-          : <button type="button" disabled>Открыть профиль</button>}
         <button type="button" disabled={busy} onClick={() => {
           if (synced) void change({ pinned: !isPinned });
           else if (toggle(id)) close();

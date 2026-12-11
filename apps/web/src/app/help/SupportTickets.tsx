@@ -67,7 +67,7 @@ function SupportInbox({ staff }: { staff?: StaffSupport }) {
 }
 
 function TicketForm({ order, chat, onCreated }: { order: number | null; chat: string | null; onCreated: (id: number) => void }) {
-  const [subject, setSubject] = useState(order ? `Просрочка заказа №${order}` : chat ? "Жалоба на переписку" : "");
+  const [subject, setSubject] = useState(order ? `Запрос возврата по заказу №${order}` : chat ? "Жалоба на переписку" : "");
   const [text, setText] = useState("");
   const write = useWrite("support:new");
   const payload = {
@@ -81,7 +81,7 @@ function TicketForm({ order, chat, onCreated }: { order: number | null; chat: st
       apiMutation<{ ticket: Ticket }>(userResource, "POST", { ...payload, request_key: key }, signal));
     if (result?.ok) onCreated(result.value.ticket.id);
   }}>
-    {order && <p>Поддержка проверит оплату и срок заказа. Отправка обращения не запускает возврат.</p>}
+    {order && <p>Опишите проблему с заказом. Поддержка проверит оплату, сроки и результат. Решение о возврате принимается отдельно.</p>}
     <div><label>Тема<input value={subject} onChange={event => setSubject(event.target.value)}
       maxLength={200} required disabled={write.busy || write.unknown} /></label></div>
     <div><label>Описание проблемы<textarea value={text} onChange={event => setText(event.target.value)}

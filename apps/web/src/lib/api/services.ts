@@ -1,8 +1,15 @@
 import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
-import { readService, type Service, type ServicePage } from "./catalog";
+import { readService, type Rating, type Service, type ServicePage } from "./catalog";
 
 export type ServiceExtra = { id: string; title: string; price_amount: string; extra_days: number };
-export type ServiceV2 = Service & { revision: number; category: string; extras: ServiceExtra[]; rating?: { average: number | null; count: number } };
+export type CatalogTerm = { id: string; name: string };
+export type ServiceV2 = Service & { revision: number; category: string; extras: ServiceExtra[];
+  subject?: CatalogTerm | null; help_type?: CatalogTerm | null };
+export type PublicReview = {
+  id: number; rating: number; text: string; created_at: string;
+  service_id: number; service_title: string; service_available: boolean;
+};
+export type ReviewPage = Page<PublicReview> & { rating: Rating };
 export type OwnService = ServiceV2 & {
   status: "draft" | "pending" | "published" | "rejected" | "changes" | "archived";
   available_actions?: string[];
@@ -14,7 +21,7 @@ export type Page<T> = { count: number; next: string | null; previous: string | n
 export type VersionedServiceAction = { revision: number; request_key: string };
 export type ServiceDraftInput = VersionedServiceAction & Partial<Pick<ServiceV2,
   "title" | "description" | "category" | "price_amount" | "duration_days" | "included" | "extras"
->> & { portfolio_example_ids?: string[] };
+>> & { portfolio_example_ids?: string[]; subject_id?: string | null; help_type_id?: string | null };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const amount = /^\d{1,8}\.\d{2}$/;
 const invalid = () => { throw new ApiError(502, null); };
@@ -50,6 +57,21 @@ export function readServicePage<T>(value: Page<T>, resource: string, version: 1 
   return value;
 }
 export const servicesClient = {
+  async reviews(scope: "services" | "performers", id: number, page: string | null, signal: AbortSignal) {
+    const resource = `${scope}/${idPath(id)}/reviews/`;
+    const result = await apiRequest<ReviewPage>(page ? pagePath(page, resource, 2) : resource, { version: 2, signal });
+    readServicePage(result, resource, 2, row => {
+      if (!row || !Number.isSafeInteger(row.id) || row.id < 1 || !Number.isInteger(row.rating) || row.rating < 1 || row.rating > 5 ||
+        typeof row.text !== "string" || !Number.isFinite(Date.parse(row.created_at)) || !Number.isSafeInteger(row.service_id) ||
+        row.service_id < 1 || typeof row.service_title !== "string" || typeof row.service_available !== "boolean" ||
+        (scope === "services" && row.service_id !== id)) invalid();
+      return row;
+    });
+    const stats = result.rating;
+    if (!stats || stats.count !== result.count || (stats.count === 0 ? stats.average !== null :
+      typeof stats.average !== "number" || stats.average < 1 || stats.average > 5)) invalid();
+    return result;
+  },
   async list(query = "", signal?: AbortSignal) {
     return readServicePage(await apiRequest<Page<ServiceV2>>(`services/${query ? `?${query}` : ""}`, { signal, version: 2 }), "services/", 2, readServiceV2);
   },

@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useId, useRef, useState } from "react";
-import { Icon } from "@/components/studly/Icon";
+import { useId, useState } from "react";
 import { LiveState, useLiveResource } from "@/features/live/shared";
-import { CHAT_FILE_EXTENSIONS, chatAttachmentPath, chatFileProblem, commerceClient, type FulfillmentAction, type Message, type OrderV2 } from "@/lib/api/commerce";
+import { commerceClient, type FulfillmentAction, type OrderV2 } from "@/lib/api/commerce";
+import { resultFilesClient } from "@/lib/api/result-files";
+import { OrderResultFiles } from "./ResultFiles";
 import { useWrite } from "./useWrite";
-import { ApiError, apiErrorMessage } from "@/lib/api/client";
-import { currentMessages } from "./reconcile";
+import { apiErrorMessage } from "@/lib/api/client";
 import styles from "./commerce.module.css";
 
 const labels: Record<FulfillmentAction, string> = {
-  submit: "Передать результат", complete: "Подтвердить выполнение", dispute: "Открыть спор", review: "Опубликовать отзыв",
+  submit: "Отметить работу выполненной", complete: "Подтвердить выполнение", dispute: "Открыть спор", review: "Опубликовать отзыв",
 };
+const completionDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "medium", timeStyle: "short" });
 
 export function FulfillmentActions({ order, viewer, onChanged, initialDispute = false }: {
   order: OrderV2; viewer: number; onChanged: (order: OrderV2) => void; initialDispute?: boolean;
@@ -25,14 +26,24 @@ export function FulfillmentActions({ order, viewer, onChanged, initialDispute = 
   const ratingId = useId();
   const write = useWrite(`fulfillment:${order.id}`);
   const fulfillment = order.fulfillment;
+  const resultAvailable = order.payment_status === "paid" || Boolean(fulfillment?.submitted_at || fulfillment?.completed_at);
+  const files = useLiveResource(resultAvailable ? `result-files:${order.id}:${order.revision}` : null,
+    signal => resultFilesClient.list(order.id, signal), 12000);
   if (!fulfillment) return null;
 
-  const canReview = fulfillment.actions.includes("review");
-  const action = selected && fulfillment.actions.includes(selected) ? selected : canReview ? "review" : null;
-  const refund = order.buyer.id === viewer && order.status === "awaiting_payment" && order.payment_status === "paid"
-    && order.is_overdue === true && !fulfillment.submitted_at;
+  const reviewEligible = order.buyer.id === viewer && order.status === "completed" &&
+    ["paid", "part_refund"].includes(order.payment_status) && !fulfillment.review;
+  const actions = fulfillment.actions.filter(action => action !== "review" || reviewEligible);
+  const canReview = actions.includes("review");
+  const action = selected && actions.includes(selected) ? selected : canReview ? "review" : null;
+  const buyer = order.buyer.id === viewer;
+  const buyerFirst = !!fulfillment.buyer_confirmed_at && !fulfillment.submitted_at;
+  const awaitingPeer = !fulfillment.completed_at && (buyerFirst || !!fulfillment.submitted_at);
+  const refund = buyer && order.payment_status === "paid" && (fulfillment.can_request_refund ??
+    (order.status === "awaiting_payment" && order.is_overdue === true && !fulfillment.submitted_at));
+  const needsText = action === "dispute" || (action === "submit" && !files.data?.files.length);
   const locked = write.busy || write.unknown;
-  if (!fulfillment.submitted_at && !fulfillment.dispute && !fulfillment.review && !fulfillment.actions.length && !refund) return null;
+  if (!resultAvailable && !awaitingPeer && !fulfillment.submitted_at && !fulfillment.dispute && !fulfillment.review && !actions.length && !refund) return null;
 
   function choose(option: FulfillmentAction | null) {
     setSelected(option);
@@ -40,8 +51,8 @@ export function FulfillmentActions({ order, viewer, onChanged, initialDispute = 
   }
 
   async function submit() {
-    if (!action || write.busy || (action === "submit" && attachmentPending)) return;
-    if (action === "review" ? !rating : action !== "complete" && !text.trim()) return;
+    if (!action || write.busy || ((action === "submit" || action === "complete") && attachmentPending)) return;
+    if ((action === "review" && !rating) || (needsText && !text.trim())) return;
     const payload: Record<string, string | number> = {};
     if (action !== "complete") payload.text = (action === "review" ? reviewText : text).trim();
     if (action === "review") payload.rating = rating;
@@ -55,16 +66,33 @@ export function FulfillmentActions({ order, viewer, onChanged, initialDispute = 
     }
   }
 
-  const otherActions = fulfillment.actions.filter(option => option !== action);
-  return <section id="order-result" className={`${styles.panel} ${styles.fulfillment}`} aria-label="Выполнение заказа">
-    {fulfillment.submitted_at && <div>
-      <h2>Результат</h2>
+  const otherActions = actions.filter(option => option !== action &&
+    (buyer || option !== "complete" || !fulfillment.actions.includes("submit")));
+  const resultStatus = fulfillment.completed_at ? "Завершено" : fulfillment.submitted_at ? "На проверке" : buyerFirst ? "Ожидает исполнителя" : "В работе";
+  return <section id="order-result" className={`${styles.panel} ${styles.fulfillment}`} aria-label="Результат работы">
+    {resultAvailable && <div className={styles.resultHeading}>
+      <div><h2>Результат работы</h2><p>{buyer ? "Файлы, которые исполнитель сдал по этому заказу." : "Прикрепите готовые материалы и отметьте работу выполненной."}</p></div>
+      <span className={styles.badge}>{resultStatus}</span>
+    </div>}
+    {resultAvailable && <div className={styles.resultArea}>
+      {!files.data && <LiveState error={files.error} loading={files.loading} retry={files.reload} />}
+      <OrderResultFiles orderId={order.id} buyer={buyer} published={Boolean(fulfillment.submitted_at || fulfillment.completed_at)}
+          canEdit={fulfillment.actions.includes("submit")} data={files.data} disabled={locked}
+          refresh={files.reload} setPending={setAttachmentPending} />
+    </div>}
+    {awaitingPeer && <div className={styles.note} role="status">
+      <strong>{buyerFirst ? "Заказчик подтвердил выполнение" : "Исполнитель передал результат"}</strong>
+      {fulfillment.auto_complete_at && !fulfillment.dispute && <p>Если вторая сторона не ответит, заказ завершится {completionDate.format(new Date(fulfillment.auto_complete_at))}. Открытый спор приостанавливает завершение.</p>}
+    </div>}
+    {fulfillment.submitted_at && fulfillment.result_text && <div>
+      <h2>Комментарий к результату</h2>
       <p className={styles.completedDescription}>{fulfillment.result_text}</p>
     </div>}
     {fulfillment.dispute && <p className={styles.note} role="status">Спор №{fulfillment.dispute.id} · {fulfillment.dispute.status === "closed" ? "закрыт" : "на рассмотрении"}</p>}
     {fulfillment.review && <div><h2>Отзыв</h2><p>{fulfillment.review.rating} из 5</p><p>{fulfillment.review.text}</p></div>}
     {action && <form className={styles.stack} onSubmit={event => { event.preventDefault(); void submit(); }}>
       <h2>{action === "review" ? "Отзыв об услуге" : labels[action]}</h2>
+      {action === "review" && <p className={styles.muted}>Оценка и комментарий появятся в карточке услуги и профиле исполнителя. Не указывайте личные данные.</p>}
       {action === "review" && <fieldset className={styles.reviewStars} disabled={locked}>
         <legend>Оценка</legend>
         {[1, 2, 3, 4, 5].map(value => <label key={value} data-selected={value <= rating}>
@@ -73,13 +101,15 @@ export function FulfillmentActions({ order, viewer, onChanged, initialDispute = 
         </label>)}
       </fieldset>}
       {action !== "complete" && <label className={styles.field}>
-        {action === "review" ? "Комментарий" : action === "submit" ? "Описание результата" : "Причина спора"}
+        {action === "review" ? "Комментарий" : action === "submit" ? (needsText ? "Описание результата" : "Комментарий к результату (необязательно)") : "Причина спора"}
         <textarea className={styles.textarea} rows={4} value={action === "review" ? reviewText : text}
-          maxLength={4000} required={action !== "review"} disabled={locked}
+          maxLength={4000} required={needsText} disabled={locked}
           onChange={event => (action === "review" ? setReviewText : setText)(event.target.value)} />
       </label>}
-      {action === "submit" && <OrderResultFiles orderId={order.id} viewer={viewer} disabled={locked} onPendingChange={setAttachmentPending} />}
-      {action === "complete" && <p>Подтвердите, что получили результат и готовы завершить заказ.</p>}
+      {attachmentPending && (action === "submit" || action === "complete") && <p className={styles.note}>Сначала загрузите выбранные файлы или уберите их.</p>}
+      {(action === "complete" || action === "submit") && <p>{awaitingPeer
+        ? "После подтверждения заказ завершится для обеих сторон."
+        : "Вторая сторона сможет подтвердить выполнение или открыть спор. Без ответа заказ завершится автоматически через 24 часа."}</p>}
       <div className={styles.actions}>
         <button type="submit" className="page-button" disabled={write.busy || attachmentPending || (action === "review" && !rating)}>
           {write.unknown ? "Проверить и повторить" : action === "review" ? "Опубликовать" : labels[action]}
@@ -92,74 +122,9 @@ export function FulfillmentActions({ order, viewer, onChanged, initialDispute = 
       {write.error ? <p className={styles.error} role="alert">{apiErrorMessage(write.error)}</p> : null}
     </form>}
     {!action && !!otherActions.length && <div className={styles.actions}>{otherActions.map(option =>
-      <button key={option} type="button" className="page-button-secondary" onClick={() => choose(option)}>{labels[option]}</button>)}</div>}
-    {refund && <Link className="page-button-secondary" href={`/help?refund=${order.id}#help-operator`}>Запросить возврат при просрочке</Link>}
+      <button key={option} type="button" className={option === "submit" || option === "complete" ? "page-button" : "page-button-secondary"} onClick={() => choose(option)}>{labels[option]}</button>)}</div>}
+    {refund && <Link className="page-button-secondary" href={`/help?refund=${order.id}#help-operator`}>
+      {fulfillment.completed_at ? "Запросить возврат через поддержку" : "Запросить возврат при просрочке"}
+    </Link>}
   </section>;
-}
-
-function OrderResultFiles({ orderId, viewer, disabled, onPendingChange }: {
-  orderId: number;
-  viewer: number;
-  disabled: boolean;
-  onPendingChange: (pending: boolean) => void;
-}) {
-  const conversation = useLiveResource(`order-result-conversation:${orderId}`, signal => commerceClient.orderConversation(orderId, signal));
-  const [file, setFile] = useState<File | null>(null);
-  const [error, setError] = useState("");
-  const [sent, setSent] = useState<Message[]>([]);
-  const input = useRef<HTMLInputElement>(null);
-  const write = useWrite(`order-result-files:${orderId}`);
-  const chat = conversation.data;
-  if (!chat) return <LiveState error={conversation.error} loading={conversation.loading} retry={conversation.reload} />;
-  if (!chat.participant_ids.includes(viewer) || chat.can_send === false) return null;
-
-  async function send() {
-    if (!chat || !file) return;
-    const result = await write.run(JSON.stringify([file.name, file.size, file.lastModified]), async (key, signal) => {
-      const receipt = await commerceClient.send(chat.id, key, "", signal, file);
-      const messages = await currentMessages(chat.id, viewer, receipt, signal);
-      const message = messages.find(row => row.id === receipt.id && row.sender_id === viewer && row.attachment);
-      if (!message) throw new ApiError(502, null);
-      return message;
-    });
-    if (result?.ok) {
-      setSent(current => [...current, result.value]);
-      setFile(null);
-      onPendingChange(false);
-    }
-  }
-
-  return <div className={styles.resultFiles}>
-    {sent.map(message => message.status === "held" ?
-      <p key={message.id} className={styles.muted} role="status">Файл ожидает проверки в переписке.</p> :
-      <a key={message.id} className={styles.attachmentLink} download href={chatAttachmentPath(chat.id, message.attachment!.id)}>
-        <Icon name="paperclip" /><span>{message.attachment!.filename}</span>
-      </a>)}
-    <input ref={input} type="file" hidden accept={CHAT_FILE_EXTENSIONS.join(",")} onChange={event => {
-      const selected = event.currentTarget.files?.[0];
-      event.currentTarget.value = "";
-      if (!selected) return;
-      const failure = chatFileProblem(selected);
-      setError(failure);
-      if (!failure) {
-        setFile(selected);
-        onPendingChange(true);
-      }
-    }} />
-    <div className={styles.actions}>
-      <button className="page-button-secondary" type="button" disabled={disabled || write.busy || write.unknown}
-        onClick={() => input.current?.click()}><Icon name="paperclip" />Прикрепить файл</button>
-    </div>
-    {file && <div className={styles.attachmentDraft}>
-      <span>{file.name}</span>
-      <div className={styles.actions}>
-        <button className="page-button-secondary" type="button" disabled={disabled || write.busy}
-          onClick={() => { void send(); }}>{write.unknown ? "Повторить отправку" : "Отправить файл в чат заказа"}</button>
-        <button className="page-button-secondary" type="button" disabled={disabled || write.busy || write.unknown}
-          onClick={() => { setFile(null); onPendingChange(false); }}>Убрать файл</button>
-      </div>
-    </div>}
-    {error && <p className={styles.error} role="alert">{error}</p>}
-    {write.error ? <p className={styles.error} role="alert">{apiErrorMessage(write.error)}</p> : null}
-  </div>;
 }

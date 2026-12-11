@@ -35,7 +35,7 @@
 .chatBubble{background:var(--surface);padding:9px 13px;border-radius:13px 13px 13px 4px;box-shadow:0 1px 2px rgb(0 0 0 / .08)}
 .chatMine .chatBubble{background:var(--accent-soft);border-radius:13px 13px 4px 13px}
 .chatBubble p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
-.chatBubble time{display:block;text-align:end;font-size:11px;color:var(--muted)}
+.chatMessageMeta{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:0 5px;font-size:11px;color:var(--muted)}
 .chatNotice{width:fit-content;max-width:100%;margin:0 auto 12px;padding:8px 12px;border-radius:10px;background:var(--accent-soft);color:var(--accent-ink);font-size:13px;text-align:center;overflow-wrap:anywhere}
 .chatMessages .chatNotice{margin:6px 0 0;text-align:start}
 .chatNotice p,.chatComposer p{margin-block:0 8px}
@@ -221,7 +221,28 @@ dialog.chatActionsDialog {
 .fulfillment { display: grid; gap: 18px; margin-top: 18px; justify-items: start; }
 .fulfillment form { width: min(100%, 620px); }
 .fulfillment h2, .fulfillment p, .fulfillment .actions { margin: 0; }
-.resultFiles { display: grid; gap: 10px; min-width: 0; }
+.resultHeading { display: flex; width: 100%; gap: 14px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.resultHeading h2 { font-size: clamp(20px, 3.5vw, 25px); }
+.resultHeading p { color: var(--muted); font-size: 14px; padding-top: 6px; }
+.resultArea { width: 100%; min-width: 0; background: var(--surface-2); border: 1px solid var(--line); padding: 16px; border-radius: 14px; }
+.resultFiles { display: grid; gap: 12px; min-width: 0; }
+.resultFileList, .resultQueue ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 9px; }
+.resultFileList li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.resultFileList li:has(.resultRemove) { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+.resultFileInfo { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.resultFileInfo small { color: var(--muted); }
+.resultFileList .secondary { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+.resultRemove { padding: 5px; background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; min-width: 36px; min-height: 36px; }
+.resultUpload, .resultQueue { display: grid; gap: 8px; justify-items: start; overflow-wrap: anywhere; }
+.resultProgress { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.resultProgress progress { width: 82px; accent-color: var(--accent); }
+@media(max-width: 420px) {
+  .resultArea { padding: 10px; }
+  .resultFileList li { gap: 7px; padding: 8px; }
+  .resultFileList li > svg { display: none; }
+  .resultFileList li { grid-template-columns: minmax(0, 1fr) auto; }
+  .resultFileList li:has(.resultRemove) { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
 .resultFiles .attachmentDraft { flex-wrap: wrap; }
 .resultFiles button svg { width: 18px; height: 18px; flex: none; }
 .resultFiles .attachmentLink { width: fit-content; max-width: 100%; }
@@ -234,3 +255,15 @@ dialog.chatActionsDialog {
 .imageAttachment img { display: block; width: 100%; height: auto; max-height: 180px; object-fit: contain; border-radius: 9px; background: var(--surface-2); }
 .imageAttachment span { overflow-wrap: anywhere; }
 .orderNav { margin-block: 0 18px; }
+
+.chatRowMeta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.chatUnread {
+  display: inline-grid; place-items: center; min-width: 22px; min-height: 22px;
+  padding-inline: 5px; border-radius: 12px; background: #c02537; color: #fff;
+  font-size: 12px; font-weight: 700;
+}
+
+.chatReceipt { display:inline-flex; align-items:center; color:var(--accent-ink); }
+.chatReceipt svg { width:13px !important; height:13px !important; }
+.chatReceipt svg + svg { margin-inline-start:-8px; }
+.chatHeaderText a[href^="/service/"] { text-decoration:underline; text-underline-offset:3px; }

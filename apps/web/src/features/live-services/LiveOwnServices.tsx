@@ -2,42 +2,14 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { servicesClient, type OwnService } from "@/lib/api/services";
+import { servicesClient } from "@/lib/api/services";
 import { money } from "@/lib/api/catalog";
-import { ApiError, apiErrorMessage } from "@/lib/api/client";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
-import { useWrite } from "@/features/live-commerce/useWrite";
+import { ServiceRemoval } from "./ServiceRemoval";
 import { serviceStatus } from "./model";
 import styles from "./own-services.module.css";
 
 const pageSize = 12;
-
-function ServiceActions({ service, reload }: { service: OwnService; reload: () => void }) {
-  const write = useWrite(`own-service:${service.id}`);
-  const [revision, setRevision] = useState<number>();
-  const action = service.status === "draft" && service.available_actions?.includes("delete")
-    ? "remove" : service.status === "published" && service.available_actions?.includes("archive") ? "archive" : null;
-  if (!action) return null;
-  const label = action === "remove" ? "Удалить черновик" : "Снять с публикации";
-
-  async function change() {
-    if (!action) return;
-    if (!write.unknown && !window.confirm(action === "remove" ? "Удалить этот черновик?" : "Снять услугу с публикации? История заказов сохранится.")) return;
-    const currentRevision = write.unknown ? revision : service.revision;
-    if (currentRevision === undefined) return;
-    setRevision(currentRevision);
-    const result = await write.run(`${action}:${currentRevision}`, (key, signal) =>
-      servicesClient[action](service.id, { revision: currentRevision, request_key: key }, signal));
-    if (result && (result.ok || (result.error instanceof ApiError && result.error.status === 409))) reload();
-  }
-
-  return <div className={styles.rowActions}>
-    <button className="page-button-secondary" type="button" disabled={write.busy} onClick={() => void change()}>
-      {write.unknown ? "Проверить и повторить" : label}
-    </button>
-    {!!write.error && <p role="alert">{apiErrorMessage(write.error)}</p>}
-  </div>;
-}
 
 function OwnServicesContent({ drafts }: { drafts: boolean }) {
   const [page, setPage] = useState(0);
@@ -69,7 +41,7 @@ function OwnServicesContent({ drafts }: { drafts: boolean }) {
           </p>}
           {service.reason && <p className="page-muted">{service.reason}</p>}
           {service.status === "published" && <Link className={styles.catalogLink} href={`/service/${service.id}`}>Посмотреть в каталоге</Link>}
-          <ServiceActions service={service} reload={resource.reload} />
+          <ServiceRemoval service={service} onRemoved={resource.reload} onConflict={resource.reload} />
         </li>)}</ul> : <p>{drafts ? "Черновиков пока нет." : "У вас пока нет услуг вне черновиков."}</p>}
       {maxPage > 0 && <nav className={styles.rowActions} aria-label="Страницы списка">
         <button className="page-button-secondary" type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Назад</button>

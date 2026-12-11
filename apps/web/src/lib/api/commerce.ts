@@ -12,6 +12,7 @@ export type PaymentStatus = (typeof paymentStatuses)[number];
 export type OrderAction = "accept" | "cancel" | "decline";
 export type FulfillmentAction = "submit" | "complete" | "dispute" | "review";
 export type Fulfillment = {
+  buyer_confirmed_at?: string | null; auto_complete_at?: string | null; can_request_refund?: boolean;
   submitted_at: string | null; completed_at: string | null; result_text: string;
   dispute: {id: number; status: string} | null; review: {id: number; rating: number; text: string} | null;
   actions: FulfillmentAction[];
@@ -24,12 +25,14 @@ export type OrderV2 = MoneySnapshot & {
   status: "pending_acceptance" | "awaiting_payment" | "cancelled" | "declined" | "result_review" | "completed";
   created_at: string; accepted_at: string | null; closed_at: string | null; fulfillment?: Fulfillment;
   is_overdue?: boolean;
+  seller_fee_percent?: string | null;
 };
 export type OrderEvent = { id: number; actor_id: number; action: string; revision: number; created_at: string };
 export type Conversation = { id: string; kind: "order" | "discussion"; order_id: number | null; service_id: number; title: string; participant_ids: number[]; created_at: string; canonical_id?: string;
   peer?: { id: number; display_name: string }; service_url?: string | null;
   last_message?: { text: string; created_at: string; kind: string } | null;
-  pinned?: boolean; blocks_peer?: boolean; can_send?: boolean };
+  pinned?: boolean; blocks_peer?: boolean; can_send?: boolean;
+  unread_count?: number; last_read_sequence?: number; peer_last_read_sequence?: number };
 export type ChatAttachment = { id: string; filename: string; content_type: string; size: number };
 export const MAX_CHAT_ATTACHMENT_BYTES = 32 * 1024 * 1024;
 export const CHAT_FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".pdf", ".txt", ".csv", ".md",
@@ -93,13 +96,22 @@ export function readOrder(value: OrderV2): OrderV2 {
     (value.accepted_at !== null && !timestamp(value.accepted_at)) || (value.closed_at !== null && !timestamp(value.closed_at)) ||
     (value.status === "completed" && !timestamp(value.closed_at))) invalid();
   if (value.fiscal_receipt != null) readFiscalReceipt(value.fiscal_receipt);
+  const result = value.fulfillment;
+  if (result && ([result.buyer_confirmed_at, result.auto_complete_at].some(date => date != null && !timestamp(date)) ||
+    (result.can_request_refund !== undefined && typeof result.can_request_refund !== "boolean"))) invalid();
   return value;
 }
 export function readConversation(value: Conversation): Conversation {
   if (!value || !uuid(value.id) || !["order", "discussion"].includes(value.kind) || !positive(value.service_id) || typeof value.title !== "string" ||
     !Array.isArray(value.participant_ids) || value.participant_ids.length !== 2 || !value.participant_ids.every(positive) || value.participant_ids[0] === value.participant_ids[1] ||
-    (value.kind === "order" ? !positive(value.order_id) : value.order_id !== null) || !timestamp(value.created_at)) invalid();
+    (value.kind === "order" ? !positive(value.order_id) : value.order_id !== null) || !timestamp(value.created_at) ||
+    (value.unread_count !== undefined && !validPosition(value.unread_count)) ||
+    (value.last_read_sequence !== undefined && !validPosition(value.last_read_sequence)) ||
+    (value.peer_last_read_sequence !== undefined && !validPosition(value.peer_last_read_sequence))) invalid();
   return value;
+}
+function validPosition(value: number) {
+  return Number.isSafeInteger(value) && value >= 0;
 }
 export function readMessage(value: Message): Message {
   if (!value || !positive(value.id) || !positive(value.sequence) || !uuid(value.conversation_id) || !positive(value.sender_id) || !uuid(value.client_message_id) || typeof value.text !== "string" ||
@@ -183,6 +195,14 @@ export const commerceClient = {
   async conversation(id: string, signal?: AbortSignal) {
     const value = readConversation(await apiRequest<Conversation>(`conversations/${uuidId(id)}/`, { signal }));
     if (value.id !== id) invalid(); return value;
+  },
+  async readConversationThrough(id: string, sequence: number, signal: AbortSignal) {
+    if (!positive(sequence)) invalid();
+    const receipt = await apiMutation<{ last_read_sequence: number }>(
+      `conversations/${uuidId(id)}/read/`, "POST", { through_sequence: sequence }, signal,
+    );
+    if (!receipt || !validPosition(receipt.last_read_sequence) || receipt.last_read_sequence < sequence) invalid();
+    return receipt.last_read_sequence;
   },
   async orderConversation(id: number, signal?: AbortSignal) {
     const value = readConversation(await apiRequest<Conversation>(`orders/${numberId(id)}/conversation/`, { signal }));

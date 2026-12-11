@@ -31,6 +31,7 @@ type ExampleDetail = Pick<Detail, "title" | "description" | "price" | "duration"
 type DetailProps = {
   service: Detail;
   extras?: ReactNode;
+  reviews?: ReactNode;
   order: ReactNode;
   chat: ReactNode;
   isDemoMode: boolean;
@@ -82,7 +83,7 @@ export function ServiceDetail(props: DetailProps) {
 
         <section className="sd-panel sd-performer" aria-labelledby="performer-title">
           <div className="sd-section-label"><h2 id="performer-title">Исполнитель</h2></div>
-          {listing ? <Link href={`/profile/${listing.service.profileId}`} className="sd-profile"><span className="sd-avatar" aria-hidden="true">{initials || <Icon name="user" />}</span><span><strong>{service.seller || "Профиль исполнителя"}</strong>{listing.service.rating && <small>★ {listing.service.rating} · Демо</small>}<span className="sd-profile-link">Открыть профиль <Icon name="arrow" /></span></span></Link>
+          {listing ? <Link href={`/profile/${listing.service.profileId}`} className="sd-profile"><span className="sd-avatar" aria-hidden="true">{initials || <Icon name="user" />}</span><span><strong>{service.seller || "Профиль исполнителя"}</strong>{listing.service.rating && <small>★ {listing.service.rating}{listing.isDemoMode && " · Демо"}</small>}<span className="sd-profile-link">Открыть профиль <Icon name="arrow" /></span></span></Link>
             : <div className="sd-profile"><span className="sd-avatar" aria-hidden="true">{initials}</span><span><strong>{service.seller}</strong><small>Тестовый профиль</small></span></div>}
           {listing && <div className="sd-chat">{listing.chat}</div>}
         </section>
@@ -100,6 +101,7 @@ export function ServiceDetail(props: DetailProps) {
             <div className="sd-section-label"><h2 id="extras-title">Дополнительные услуги</h2></div>
             {listing.extras}
           </section>}
+          {listing.reviews}
         </>}
       </div>
 

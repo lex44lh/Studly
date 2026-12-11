@@ -3,9 +3,8 @@ import Link from "next/link";
 import { PageHeading } from "@/components/studly/PageHeading";
 import { Icon } from "@/components/studly/Icon";
 import { useFavorites } from "@/context/FavoritesContext";
-import BackButton from "@/components/BackButton";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
-import { money } from "@/lib/api/catalog";
+import { money, ratingLabel } from "@/lib/api/catalog";
 import { LiveAccess, LiveState } from "@/features/live/shared";
 
 function FavoritesContent() {
@@ -17,11 +16,11 @@ function FavoritesContent() {
       <><p className="page-muted" role="status">Сохранено: {serverServices.length}</p><div className="page-grid">{serverServices.map(service =>
         <CampusServiceCard key={service.id} id={service.id} title={service.title} description={service.description}
           price={money(service.price_amount, service.currency)} seller={service.performer.name} profileId={service.performer.id}
-          duration={`${service.duration_days} дн.`} isDemo={service.is_demo} />)}</div></>}
+          rating={ratingLabel(service.seller_rating)} serviceRating={ratingLabel(service.rating)} duration={`${service.duration_days} дн.`} isDemo={service.is_demo} />)}</div></>}
   </>;
 }
 export default function LiveFavorites() {
-  return <div className="campus-page"><BackButton /><PageHeading title="Избранное" />
+  return <div className="campus-page"><PageHeading title="Избранное" />
     <LiveAccess><FavoritesContent /></LiveAccess>
   </div>;
 }

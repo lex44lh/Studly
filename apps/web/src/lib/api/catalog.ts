@@ -1,5 +1,12 @@
 import { ApiError, apiRequest, pagePath } from "./client";
+export type Rating = { average: number | null; count: number };
+export function ratingLabel(rating?: Rating) {
+  if (rating?.average == null || !rating.count) return undefined;
+  const average = rating.average.toLocaleString("ru-RU", { minimumFractionDigits: 1, maximumFractionDigits: 2 });
+  return `${average} (${rating.count})`;
+}
 export type Service = {
+  rating?: Rating; seller_rating?: Rating;
   id: number; title: string; description: string; price_amount: string; currency: string; duration_days: number;
   performer: { id: number; name: string }; included: string[]; is_demo: boolean;
 };

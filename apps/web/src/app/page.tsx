@@ -9,18 +9,21 @@ import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import { useDemoCatalog } from "@/features/demo-workspace/catalog";
 import { startingSubjects } from "@/lib/catalog/taxonomy";
 import { Icon } from "@/components/studly/Icon";
+import { exactCatalogSubject, suggestCatalogSubjects } from "@/features/live-services/search";
 
 export default function HomePage() {
   const router = useRouter();
   const services = useDemoCatalog();
   const [searchQuery, setSearchQuery] = useState("");
+  const exact = exactCatalogSubject(searchQuery);
+  const suggestions = exact ? [exact] : suggestCatalogSubjects(searchQuery);
   const handleSearch = () => {
     const query = searchQuery.trim();
     if (!query) {
       router.push("/search");
       return;
     }
-    router.push(`/search?q=${encodeURIComponent(query)}`);
+    router.push(exact ? `/search?subject=${encodeURIComponent(exact)}` : `/search?q=${encodeURIComponent(query)}`);
   };
   return <div className="campus-page">
     <section className="page-panel home-hero">
@@ -30,10 +33,16 @@ export default function HomePage() {
           <input id="home-search" type="search" value={searchQuery} onChange={event => setSearchQuery(event.target.value)} placeholder="С чем нужна помощь?" />
           <button type="submit" className="page-button" aria-label="Найти"><span>Найти</span><Icon name="arrow" /></button>
         </form>
+        {suggestions.length > 0 && <nav className="search-subject-suggestions home-search-suggestions" aria-label="Подсказки по предметам">
+          {suggestions.map(subject => <Link key={subject} className="category-chip" href={`/search?subject=${encodeURIComponent(subject)}`}>{subject}</Link>)}
+        </nav>}
+        <div className="page-actions page-section">
+          <Link className="page-button-secondary" href="/search">Перейти в каталог</Link>
+        </div>
       </div><div className="home-ribbon" aria-hidden="true"><BrandMark size={120} /></div>
     </section>
     <section className="page-section" aria-labelledby="home-subjects">
-      <div className="page-section-title"><h2 id="home-subjects">Популярные предметы</h2><Link className="page-button-secondary" href="/search">Перейти в каталог</Link></div>
+      <div className="page-section-title"><h2 id="home-subjects">Популярные предметы</h2></div>
       <div className="home-categories home-subjects">{startingSubjects.map(({ subject, icon }) => (
         <Link key={subject} href={`/search?subject=${encodeURIComponent(subject)}`} className="home-category">
           <Icon name={icon} /><span>{subject}</span><Icon name="arrow" />

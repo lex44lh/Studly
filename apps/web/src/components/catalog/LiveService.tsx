@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { apiMutation } from "@/lib/api/client";
-import { money } from "@/lib/api/catalog";
+import { money, ratingLabel } from "@/lib/api/catalog";
+import { PublicReviews } from "./PublicReviews";
 import { servicesClient, type ServiceV2 } from "@/lib/api/services";
 import { useAuth } from "@/context/AuthContext";
 import { LiveState, useLiveResource } from "@/features/live/shared";
@@ -34,9 +35,10 @@ function ServiceContent({ service }: { service: ServiceV2 }) {
   return <ServiceDetail isDemoMode={false} service={{
     id: service.id, title: service.title, description: service.description,
     price: money(service.price_amount, service.currency), duration: `${service.duration_days} дн.`,
-    seller: service.performer.name, profileId: service.performer.id,
+    seller: service.performer.name, profileId: service.performer.id, rating: ratingLabel(service.seller_rating),
     included: service.included, isDemo: service.is_demo, category: service.category,
   }} extras={service.extras.length > 0 && <div className={styles.extras}>{service.extras.map(extra => <label className={styles.check} key={extra.id}><input type="checkbox" checked={selected.includes(extra.id)} disabled={locked || !!unavailable} onChange={event => setSelected(previous => event.target.checked ? [...previous, extra.id] : previous.filter(value => value !== extra.id))} /><span>{extra.title} · {money(extra.price_amount, service.currency)} · +{extra.extra_days} дн.</span></label>)}{locked && <p className="sd-muted">Сначала уточните результат создания заказа с прежними условиями.</p>}</div>}
+    reviews={!service.is_demo && <PublicReviews scope="services" id={service.id} />}
     chat={<><LiveFavoriteFeedback />{unavailable ? <p className="sd-muted">{unavailable}</p> : <LiveDiscussion serviceId={id} />}</>}
     order={unavailable ? <p className="sd-muted">{unavailable}</p> : <LiveQuote serviceId={id} serviceRevision={service.revision} performerId={service.performer.id} extras={service.extras.filter(extra => selected.includes(extra.id))} onRestoreExtras={setSelected} onLockChange={setLocked} />} />;
 }

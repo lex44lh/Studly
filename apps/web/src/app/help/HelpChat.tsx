@@ -31,7 +31,7 @@ export function HelpChat({ email }: { email?: string }) {
     </div>
     <div id="help-operator" hidden={!operatorOpen}>
       {operatorOpen && !demoMode ? <SupportTickets /> : email ? <p className={styles.helpBubble}>Опишите, что произошло, и укажите номер заказа, если он есть. <a href={`mailto:${email}`}>Написать оператору</a></p>
-        : <p className={styles.helpBubble}>Чат с оператором пока недоступен. <Link href="/rules#operator">Посмотреть контакты STUDLY</Link></p>}
+        : <p className={styles.helpBubble}>Чат с оператором пока недоступен. <Link href="/rules/user-agreement">Сведения об операторе STUDLY</Link></p>}
     </div>
   </section>;
 }

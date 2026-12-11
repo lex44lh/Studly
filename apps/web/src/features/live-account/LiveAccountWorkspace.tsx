@@ -8,6 +8,9 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { Icon } from "@/components/studly/Icon";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
+import { payoutsClient } from "@/lib/api/payouts";
+import { money } from "@/lib/api/catalog";
+import { PublicReviews, ReviewStars } from "@/components/catalog/PublicReviews";
 import { accountClient, safePortfolioUrl, portfolioContentPath, type LiveAccount, type PerformerModeration, type PortfolioExample, type AccountVersion, type PortfolioPage } from "@/lib/api/account";
 import { registrationClient, registrationRevisionAfterSave } from "@/lib/api/registration";
 import { requestKey } from "@/lib/api/client";
@@ -265,7 +268,7 @@ function PortfolioPanel({ moderation, writer, refreshKey, revisions, onDirtyChan
         </div> : <div className={styles.field} key="file">
           <label htmlFor="live-example-file">Файл с примером работы</label>
           <input id="live-example-file" ref={fileInput} type="file" required accept="image/png,image/jpeg,image/webp,application/pdf" onChange={event => { touched(); setFile(event.target.files?.[0] ?? null); }} />
-          <p className={styles.hint}>PNG, JPEG, WebP или PDF до 10 МиБ. Окончательную проверку содержимого выполняет сервер.</p>
+          <p className={styles.hint}>Размер и формат файла проверяются при загрузке.</p>
         </div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         <button className={styles.secondary} type="submit">Добавить пример</button>
@@ -273,6 +276,28 @@ function PortfolioPanel({ moderation, writer, refreshKey, revisions, onDirtyChan
       </fieldset>
     </form>
   </details>;
+}
+
+function PerformerIdentity({ account, showReviews }: { account: number; showReviews: boolean }) {
+  const { data } = useLiveResource(`performer-profile-summary:${account}`, async signal => {
+    const [cabinet, payout] = await Promise.all([
+      accountClient.cabinet("performer", signal).catch(() => undefined),
+      payoutsClient.summary(account, signal).catch(() => undefined),
+    ]);
+    return { cabinet: cabinet?.account_id === account ? cabinet : undefined, payout };
+  }, 20000);
+  const rating = data?.cabinet?.statistics.rating ?? null;
+  const count = data?.cabinet?.statistics.review_count;
+  const payout = data?.payout;
+  return <div className={styles.profileMetrics}>
+    <a href={showReviews ? "#reviews" : undefined} className={styles.profileRating}><ReviewStars value={rating} />
+      <span>{rating === null ? "Рейтинг · пока нет оценок" : `Рейтинг ${rating.toLocaleString("ru-RU")}`}
+        {typeof count === "number" && count > 0 && ` · ${count}`}</span></a>
+    {payout?.mode === "manual" && payout.balance && <Link className={styles.textLink} href="/payouts">
+      Баланс · к выводу {money(payout.balance.available, payout.currency)}
+      {Number(payout.balance.held) > 0 && <span className={styles.profileHeld}>На удержании {money(payout.balance.held, payout.currency)}</span>}
+    </Link>}
+  </div>;
 }
 
 type CabinetRole = "customer" | "performer";
@@ -338,6 +363,7 @@ function AccountBody() {
   }
   const refreshKey = `${refresh}:${moderation.revision}`;
   return <div className={styles.page}><header className={styles.heading}><div className={styles.identity}><Avatar registration={account.registration} revision={moderation.revision} /><div><h1>{account.registration.profile.display_name || "Мой аккаунт"}</h1>{account.registration.profile.university && <p>{account.registration.profile.university}</p>}{account.registration.profile.city && <p className={styles.city}>{account.registration.profile.city}</p>}</div></div>
+    {role === "performer" && <PerformerIdentity account={account.id} showReviews={moderation.status === "approved"} />}
     <nav className={styles.staffLinks} aria-label="Доступ к аккаунту">
       {adminLink}
       {account.capabilities.django_admin && <Link className="page-button-secondary" href="/staff">Рабочее место сотрудника</Link>}
@@ -353,6 +379,7 @@ function AccountBody() {
         {moderation.status !== "approved" && <ModerationPanel moderation={moderation} writer={relatedWriter} revisions={revisions} />}
         <PayoutDetailsPanel />
         <PortfolioPanel moderation={moderation} writer={relatedWriter} refreshKey={refreshKey} revisions={revisions} onDirtyChange={updatePortfolioDirty} />
+        {moderation.status === "approved" && <PublicReviews scope="performers" id={account.id} />}
       </>}
       {portfolioDirty && <p className={styles.locked} role="status">Сохраните работу или отмените правки перед сменой режима.</p>}
       {role === "customer" && <Link className={styles.secondary} href="/search">Каталог</Link>}

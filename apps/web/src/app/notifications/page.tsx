@@ -3,11 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { captureIdentity, createIdentityController } from "@/lib/api/session";
-import { notificationsClient, notificationsReadEvent, type NotificationItem as LiveNotification } from "@/lib/api/notifications";
+import { notificationsClient, type NotificationItem as LiveNotification } from "@/lib/api/notifications";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { demoMode } from "@/lib/data-mode";
 
-import BackButton from "@/components/BackButton";
 import { Icon } from "@/components/studly/Icon";
 import "@/components/studly/activity.css";
 
@@ -47,7 +46,6 @@ export default function NotificationsPage() {
   const visibleNotifications = notifications;
   return (
     <div className="activity-page activity-page--narrow">
-      <BackButton />
       <header className="activity-header"><h1>Уведомления</h1></header>
       {demoMode ? (
         <div className="activity-list">
@@ -74,8 +72,10 @@ function LiveNotifications() {
   const [page, setPage] = useState<string | null>(null);
   const [opened, setOpened] = useState<number | null>(null);
   const [markError, setMarkError] = useState<unknown>();
+  const [markingAll, setMarkingAll] = useState(false);
   const [read, setRead] = useState<Set<number>>(() => new Set());
   const writing = useRef(new Set<number>());
+  const bulkWrite = useRef(false);
   const lifetime = useRef<AbortController | null>(null);
   const actor = state.user!.id;
   useEffect(() => {
@@ -86,18 +86,34 @@ function LiveNotifications() {
   const { data, error, loading, reload } = useLiveResource(page ?? "notifications", signal => notificationsClient.list(page, signal), 30000);
   async function markRead(item: LiveNotification) {
     const controller = lifetime.current;
-    if (!controller || controller.signal.aborted || read.has(item.id) || writing.current.has(item.id) || !item.unread) return;
+    if (!controller || controller.signal.aborted || bulkWrite.current || read.has(item.id) || writing.current.has(item.id) || !item.unread) return;
     writing.current.add(item.id);
     setMarkError(undefined);
     try {
       await notificationsClient.read(item.id, controller.signal);
       if (!controller.signal.aborted) {
         setRead(previous => new Set(previous).add(item.id));
-        window.dispatchEvent(new Event(notificationsReadEvent));
       }
     } catch (cause) {
       if (!controller.signal.aborted) setMarkError(cause);
     } finally { writing.current.delete(item.id); }
+  }
+  async function markAllRead() {
+    const controller = lifetime.current;
+    if (!controller || controller.signal.aborted || bulkWrite.current || writing.current.size) return;
+    bulkWrite.current = true;
+    setMarkingAll(true);
+    setMarkError(undefined);
+    try {
+      await notificationsClient.readUnread(controller.signal, id => {
+        setRead(previous => new Set(previous).add(id));
+      });
+    } catch (cause) {
+      if (!controller.signal.aborted) setMarkError(cause);
+    } finally {
+      bulkWrite.current = false;
+      if (!controller.signal.aborted) setMarkingAll(false);
+    }
   }
   function navigate(cursor: string) {
     setOpened(null);
@@ -106,6 +122,9 @@ function LiveNotifications() {
   }
   return <>
     <LiveState error={!data ? error : undefined} loading={!data && loading} retry={reload} />
+    {data && (data.next || data.previous || data.results.some(item => item.unread && !read.has(item.id))) &&
+      <div className="activity-notification-toolbar"><button className="page-button-secondary" type="button" disabled={markingAll}
+        onClick={() => void markAllRead()}>{markingAll ? "Отмечаем прочитанными…" : "Отметить все прочитанными"}</button></div>}
     {data?.telegram_available && <p className="activity-telegram">
       <a className="page-button-secondary" href="/api/v1/telegram/notifications/">Уведомления в Telegram</a>
     </p>}
@@ -136,7 +155,7 @@ function LiveNotifications() {
       })}</div>)}
     <LiveState error={markError} />
     {data && (data.previous || data.next) && <nav className="page-actions" aria-label="Страницы уведомлений">
-      {data.previous && <button className="page-button-secondary" type="button" onClick={() => navigate(data.previous!)}>Назад</button>}
+      {data.previous && <button className="page-button-secondary" type="button" onClick={() => navigate(data.previous!)}>Новее</button>}
       {data.next && <button className="page-button-secondary" type="button" onClick={() => navigate(data.next!)}>Ранее</button>}
     </nav>}
   </>;

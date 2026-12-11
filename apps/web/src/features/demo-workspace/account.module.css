@@ -234,3 +234,13 @@ details[open] > .disclosure::after { transform: rotate(225deg); }
 .disclosure .unsavedProfile { color: var(--muted); font-size: .75rem; font-weight: 500; margin-inline: 8px auto; }
 .payoutForm { gap: 18px; }
 .payoutForm .payoutActions { margin-top: 6px; }
+.profileMetrics { display:grid; justify-items:start; gap:9px; margin-block:14px 0; }
+.profileRating { display:grid; gap:4px; color:var(--muted); font-size:14px; }
+@media (min-width:701px) {
+  .profileMetrics { justify-items:end; margin:0; }
+  .profileRating { justify-items:end; }
+  .heading:has(.profileMetrics) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; }
+  .heading:has(.profileMetrics) .staffLinks { grid-column:1 / -1; }
+}
+
+.profileHeld { display:block; color:var(--muted); font-size:.8rem; }

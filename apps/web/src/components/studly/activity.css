@@ -153,3 +153,6 @@
 .activity-notification-body { margin-block-start: 14px; }
 .activity-notification-body p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .activity-notification-link { display: inline-block; margin-block-start: 6px; color: var(--accent-ink); }
+
+.studly-app .activity-notification-toolbar { display:flex; flex-wrap:wrap; gap:10px; margin-block:0 16px; }
+.studly-app .activity-notification-toolbar button { max-width:100%; white-space:normal; }

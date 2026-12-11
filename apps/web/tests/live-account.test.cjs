@@ -340,16 +340,19 @@ test('moderation UI keeps decisions in notifications and reads missing fields an
 test('cabinet shows server counts and only available metrics', () => {
   let data = cabinet('performer');
   const components = loader(name => name === '@/features/live/shared' ? {
-    LiveState: () => null, useLiveResource: key => ({ data: key.startsWith("performer-orders-trend:") ? [] : { performer: true, cabinet: data } }),
+    LiveState: () => null, useLiveResource: () => ({ data: { performer: true, cabinet: data } }),
   } : name === '@/context/AuthContext' ? { useAuth: () => ({ state: { user: { id: 7 } } }) } : undefined)(toolsPath);
   const render = () => renderToStaticMarkup(React.createElement(components.PerformerToolContent, { tool: 'statistics' }));
   const withoutStatistics = render();
   assert.match(withoutStatistics, /<strong>2<\/strong><span>Всего заказов/);
   assert.match(withoutStatistics, /href="\/orders\?role=performer"/);
-  assert.doesNotMatch(withoutStatistics, /Средняя оценка|Завершено|Черновики|Заработок и выплаты|Вывести/);
+  assert.match(withoutStatistics, /<strong>—<\/strong><span>Завершено/);
+  assert.match(withoutStatistics, /<strong>—<\/strong><span>Начисленный доход/);
+  assert.match(withoutStatistics, /<strong>—<\/strong><span>Просмотры услуг/);
+  assert.doesNotMatch(withoutStatistics, /Средняя оценка|Черновики|Заработок и выплаты|Вывести|Новые заказы/);
   data = { ...data, statistics: { ...data.statistics, rating: 4.8, completed_orders: 0 } };
   const withStatistics = render();
-  assert.match(withStatistics, /<strong>4\.8<\/strong><span>Средняя оценка/);
+  assert.doesNotMatch(withStatistics, /Средняя оценка/);
   assert.match(withStatistics, /<strong>0<\/strong><span>Завершено/);
 });
 test('payouts are role-gated and expose no financial action without a server contract', () => {

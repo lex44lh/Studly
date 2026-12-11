@@ -101,9 +101,12 @@ test('abort signal reaches reads/writes and preserves AbortError', async () => {
   await assert.rejects(servicesClient.detail(41, controller.signal), { name: 'AbortError' });
   await assert.rejects(favoritesClient.add(41, controller.signal), { name: 'AbortError' });
 });
-test('Live search sends published server-wide filter names and never sends a synthetic rating', () => {
+test('Live search combines server-side seller rating with price, subject, search and duration', () => {
   const filters = { query: ' Python ', category: ' Coding ', minPrice: '10.50', maxPrice: '2000', duration: '3', rating47: true, sort: 'priceDesc' };
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(liveSearchQuery(filters))), { search: 'Python', category: 'Coding', min_price: '10.50', max_price: '2000', max_duration: '3', ordering: 'price_desc' });
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(liveSearchQuery(filters))), { search: 'Python', category: 'Coding', min_price: '10.50', max_price: '2000', max_duration: '3', min_rating: '4.7', ordering: 'price_desc' });
+  const sorted = new URLSearchParams(liveSearchQuery({ ...filters, rating47: false, sort: 'rating' }));
+  assert.equal(sorted.get('ordering'), 'rating_desc');
+  assert.equal(sorted.has('min_rating'), false);
   assert.equal(new URLSearchParams(liveSearchQuery({ ...filters, sort: 'duration' })).get('ordering'), 'duration_asc');
 });
 test('catalog subjects match normalized names and suggest the intended subject for a typo', () => {
@@ -175,11 +178,12 @@ test('unknown draft creation freezes new intentions and explicit retry keeps the
   assert.equal(button(tree, 'Сохранить черновик').props.disabled, false);
 });
 
-test('own-service screens separate drafts, preserve status and expose only advertised actions', () => {
+test('own-service screens separate drafts and expose only advertised removal actions', () => {
   const rows = [
     { ...own(), title: 'Private draft', available_actions: ['delete'] },
     { ...own(), id: 42, status: 'changes', reason: 'Improve scope' },
     { ...own(), id: 43, status: 'published', title: 'Public service' },
+    { ...own(), id: 44, status: 'published', title: 'Archivable service', available_actions: ['archive'] },
     ...Array.from({ length: 11 }, (_, i) => ({ ...own(), id: 60 + i, status: 'published' })),
   ];
   const LiveOwnServices = load('features/live-services/LiveOwnServices', {
@@ -192,8 +196,12 @@ test('own-service screens separate drafts, preserve status and expose only adver
   assert.match(html, /Improve scope|Требуются изменения/);
   assert.match(html, /Далее/);
   assert.match(html, /href="\/service\/43"/);
-  assert.doesNotMatch(html, /Private draft|Снять с публикации/);
+  assert.doesNotMatch(html, /Private draft/);
+  assert.doesNotMatch(html, />Удалить услугу<\/button>/);
+  assert.equal((html.match(/>Снять с публикации<\/button>/g) ?? []).length, 1);
   const draftHtml = renderToStaticMarkup(React.createElement(LiveOwnServices, { drafts: true }));
-  assert.match(draftHtml, /Private draft|Удалить черновик/);
+  assert.match(draftHtml, /Private draft/);
+  assert.match(draftHtml, /<button[^>]*>Удалить черновик<\/button>/);
+  assert.doesNotMatch(draftHtml, /disabled="">Удалить черновик/);
   assert.doesNotMatch(draftHtml, /Public service/);
 });

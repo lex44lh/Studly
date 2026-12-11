@@ -391,7 +391,10 @@ test('message unknown outcome freezes text and retries same client_message_id wi
   freshStorage(); const calls = []; const h = uiHarness({ send: async (id, key, text) => { calls.push({ id, key, text }); if (calls.length === 1) throw new ApiError(0, null); return { ...message(), text }; } });
   h.resources.set(`conversation:${U}`, conversation()); h.resources.set(`messages:${U}`, []);
   let tree = h.mount('LiveConversation', { id: U }); nodes(tree, node => node.type === 'textarea')[0].props.onChange({ target: { value: 'Точный текст' } }); tree = h.rerender(); nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); tree = h.rerender();
-  assert.equal(nodes(tree, node => node.type === 'textarea')[0].props.disabled, true); assert.doesNotMatch(h.html(), /<p>Точный текст<\/p>/);
+  const composer = nodes(tree, node => node.type === 'textarea')[0];
+  assert.equal(composer.props.readOnly, true);
+  assert.equal(composer.props.disabled, false);
+  assert.doesNotMatch(h.html(), /<p>Точный текст<\/p>/);
   nodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} }); await tick(); h.rerender(); assert.equal(calls.length, 2); assert.equal(calls[0].key, calls[1].key); assert.equal(calls[0].text, calls[1].text); assert.equal((h.html().match(/<p>Точный текст<\/p>/g) ?? []).length, 1);
 });
 test('changing extras aborts pending quote and late response cannot lock or replace the new selection', async () => {

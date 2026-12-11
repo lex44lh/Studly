@@ -111,3 +111,6 @@ dialog.previewDialog { padding: clamp(14px, 4vw, 24px); }
 .photoActions svg { width: 18px; height: 18px; }
 .editorNav { margin-bottom: 16px; }
 .editorPanel .unsavedEditor { margin-top: 12px; }
+
+.editorStandalone { max-width:790px; }
+.editorStandalone .actions > button { min-width:0; max-width:100%; overflow-wrap:anywhere; }

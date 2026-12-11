@@ -16,3 +16,8 @@
 .tabs a[aria-current] { color: var(--accent-ink); background: var(--accent-soft); }
 .rowActions { margin-top: 10px; }
 .catalogLink { display: inline-block; margin-top: 5px; }
+
+.removal { display: grid; justify-items: start; gap: 8px; margin-block-start: 14px; min-width: 0; }
+.removal button { max-width: 100%; white-space: normal; text-align: center; }
+.removal p { margin: 0; overflow-wrap: anywhere; }
+.removalButtons { display:flex; flex-wrap:wrap; gap:8px 12px; }

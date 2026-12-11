@@ -7,7 +7,7 @@ import { ExampleFavoriteButton } from "@/components/catalog/ExampleFavoriteButto
 import { Icon } from "./Icon";
 import { coverFor, CoverContent } from "./CampusServiceCover";
 
-type CardContent = { title: string; price: string; seller: string; description?: string; duration?: string; category?: string };
+type CardContent = { title: string; price: string; seller: string; description?: string; duration?: string; category?: string; serviceRating?: string };
 type Props = CardContent & { preview?: boolean; previewImage?: string } & (
   { id: number; rating?: string; profileId?: number; isDemo?: boolean; exampleId?: never; helpType?: never } |
   { id?: never; rating?: never; profileId?: never; isDemo?: never; exampleId: string; helpType: string } |
@@ -20,7 +20,7 @@ function FavoriteButton({ id, title }: { id: number; title: string }) {
   return <button type="button" className="favorite-btn" disabled={!isHydrated} aria-label={`${favorite ? "Убрать из избранного" : "Добавить в избранное"}: ${title}`} aria-pressed={favorite} onClick={() => toggleFavorite(id)}><Icon name="heart" /></button>;
 }
 
-export function CampusServiceCard({ id, title, price, seller, rating, description, duration, category, profileId, isDemo, exampleId, helpType, preview, previewImage }: Props) {
+export function CampusServiceCard({ id, title, price, seller, rating, serviceRating, description, duration, category, profileId, isDemo, exampleId, helpType, preview, previewImage }: Props) {
   const cover = coverFor(category);
   const initials = seller.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("");
   return <article className="service-card" data-kind={cover.kind} data-service-id={id}>
@@ -30,10 +30,13 @@ export function CampusServiceCard({ id, title, price, seller, rating, descriptio
     <div className="card-body">
       <span className="card-category">{helpType || category || "Услуга"}{exampleId ? " · Пример" : isDemo ? " · Демо" : ""}</span>
       <h3 className="service-title">{title}</h3>
+      {id !== undefined && !isDemo && <Link className="card-reviews" href={`/service/${id}#reviews`}>
+        {serviceRating ? <><span aria-hidden="true">★</span> {serviceRating} · Отзывы</> : "Пока нет отзывов"}
+      </Link>}
       {description && <p className="service-description">{description}</p>}
       {seller && <div className="performer"><span className="avatar" aria-hidden="true">{initials}</span><span className="performer-copy">
         {profileId ? <Link href={`/profile/${profileId}`} className="performer-name">{seller}</Link> : <strong className="performer-name">{seller}</strong>}
-        {rating && <span className="performer-specialty">★ {rating}</span>}
+        {rating && <span className="performer-specialty" title="Рейтинг исполнителя">★ {rating}</span>}
         {exampleId && <span className="performer-specialty">Тестовый профиль</span>}
       </span></div>}
       <div className="card-bottom"><span className="price-block"><strong className="price">{price}</strong></span>{duration && <span className="delivery"><Icon name="clock" />{duration}</span>}</div>

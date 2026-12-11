@@ -1,9 +1,9 @@
 import type { OwnService, ServiceDraftInput } from "@/lib/api/services";
 
 export type EditableExtra = { id: string; title: string; price: string; days: string };
-export type ServiceForm = { title: string; category: string; description: string; included: string; price: string; days: string; extras: EditableExtra[]; exampleIds: string[] };
+export type ServiceForm = { title: string; category: string; helpType: string; description: string; included: string; price: string; days: string; extras: EditableExtra[]; exampleIds: string[] };
 export function serviceForm(service?: OwnService): ServiceForm {
-  return { title: service?.title ?? "", category: service?.category ?? "", description: service?.description ?? "",
+  return { title: service?.title ?? "", category: service?.subject?.name ?? service?.category ?? "", helpType: service?.help_type?.id ?? "", description: service?.description ?? "",
     included: service?.included.join("\n") ?? "", price: service?.price_amount ?? "0.00", days: String(service?.duration_days ?? 1),
     extras: service?.extras.map(extra => ({ id: extra.id, title: extra.title, price: extra.price_amount, days: String(extra.extra_days) })) ?? [],
     exampleIds: service ? [...service.portfolio_example_ids] : [] };
@@ -23,7 +23,7 @@ export function draftFields(form: ServiceForm): Omit<ServiceDraftInput, "request
   const included = form.included.split("\n").map(line => line.trim()).filter(Boolean);
   if (included.length > 50 || included.some(line => line.length > 500)) throw new Error("В составе услуги допускается до 50 пунктов по 500 символов.");
   if (form.extras.length > 50 || form.exampleIds.length > 100) throw new Error("Допускается до 50 дополнений и 100 примеров работ.");
-  return { title: form.title.trim(), category: form.category.trim(), description: form.description.trim(), included,
+  return { title: form.title.trim(), category: form.category.trim(), help_type_id: form.helpType || null, description: form.description.trim(), included,
     price_amount: price(form.price), duration_days: days(form.days, 1, 32767), portfolio_example_ids: [...form.exampleIds],
     extras: form.extras.map(extra => {
       if (!extra.title.trim()) throw new Error("Укажите название каждого дополнения.");

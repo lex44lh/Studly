@@ -107,6 +107,9 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
     if (name === '@/context/AuthContext') return { useAuth: () => ({ state: { status: 'authenticated', user: { id: 7 } }, logout() {} }) };
     if (name === '@/components/studly/Icon') return { Icon: () => null };
     if (name === '@/features/live/shared') return shared;
+    if (name === '@/lib/api/payouts') return { payoutsClient: { async summary() { return { mode: 'unavailable' }; } } };
+    if (name === '@/lib/api/catalog') return { money: value => String(value) };
+    if (name === '@/components/catalog/PublicReviews') return { PublicReviews: () => null, ReviewStars: () => null };
     if (name === '@/lib/api/account') return { accountClient, safePortfolioUrl: value => value, portfolioContentPath: (_, value) => value };
     if (name === '@/lib/api/registration') return { ...registrationApi, registrationClient };
     if (name === './revisions') return sourceModule(path.resolve(path.dirname(source), 'revisions.ts'), dependency => dependency === '@/lib/api/account' ? { accountClient } : undefined);
@@ -114,6 +117,7 @@ function harness({ djangoAdminUiEnabled = true, telegramRegistrationEnabled = fa
     if (name === '@/lib/data-mode') return { djangoAdminUiEnabled, telegramRegistrationEnabled };
     if (name === './useAccountWriter') return { useAccountWriter: reload => { state.reload = reload; return commands; } };
     if (name === './PayoutDetailsPanel') return { PayoutDetailsPanel: () => null };
+    if (name === '@/components/catalog/PublicReviews') return { PublicReviews: () => null };
     if (name === './ProfileLocationFields') return { ProfileLocationFields: () => null };
     return require(name);
   }, moduleValue, moduleValue.exports);

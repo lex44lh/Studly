@@ -38,7 +38,7 @@ type LegalPublication = {
     inn: string;
     ogrnip: string;
     address: string;
-    phone: string;
+    phone?: string;
     email?: string;
   };
   documents: Readonly<Record<DocumentId, LegalDocument>>;
@@ -50,7 +50,7 @@ export function getApprovedLegalPublication(): LegalPublication | null {
 }
 
 export function getLegalDocumentIndex() {
-  return Object.entries(documentTitles).filter(([id]) => id !== "data-consent");
+  return Object.entries(documentTitles);
 }
 
 export function getLegalDocument(slug: string) {

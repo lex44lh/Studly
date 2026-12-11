@@ -7,6 +7,7 @@ const paths: Record<string, ReactNode> = {
   chat: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l-2 2v-10a9 9 0 0 1 19-.5Z" /><path d="M7 10h10M7 14h6" /></>,
   user: <><circle cx="12" cy="8" r="4" /><path d="M4 22v-3a8 8 0 0 1 16 0v3" /></>,
   filter: <><path d="M4 6h16M4 12h16M4 18h16" /><path d="M8 3v6M16 9v6M10 15v6" /></>,
+  check: <path d="m5 12 4 4L19 6" />,
   close: <path d="m6 6 12 12M6 18 18 6" />,
   arrow: <path d="M4 12h16m-6-6 6 6-6 6" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -22,7 +23,7 @@ const paths: Record<string, ReactNode> = {
   bell: <><path d="M5 17h14l-2-4V9a5 5 0 0 0-10 0v4Z" /><path d="M10 21h4" /></>,
 };
 
-export type IconName = "search" | "heart" | "home" | "chat" | "user" | "filter" | "close" | "arrow" | "clock" | "sun" | "moon" | "book" | "pen" | "code" | "video" | "grid" | "menu" | "bell" | "paperclip";
+export type IconName = "search" | "heart" | "home" | "chat" | "user" | "filter" | "close" | "arrow" | "clock" | "sun" | "moon" | "book" | "pen" | "code" | "video" | "grid" | "menu" | "bell" | "paperclip" | "check";
 export function Icon({ name, className = "", size }: { name: IconName; className?: string; size?: number }) {
   return <svg className={`icon ${className}`} viewBox="0 0 24 24" width={size ?? 20} height={size ?? 20} aria-hidden="true" focusable="false">{paths[name]}</svg>;
 }

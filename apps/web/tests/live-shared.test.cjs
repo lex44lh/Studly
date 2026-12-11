@@ -40,6 +40,60 @@ test('v2 reads retain session cookies, no-store, JSON Accept and redirect reject
     assert.equal(calls[0].headers['Content-Type'], undefined); assert.equal(calls[0].signal, controller.signal);
   });
 });
+test('unread badges use distinct conversations reported by the server', async () => {
+  const { notificationsClient } = compile(path.join(root, 'lib/api/notifications.ts'));
+  const signal = new AbortController().signal;
+  const chat = { id: 1, title: 'Новое сообщение', href: '/chats/22222222-2222-4222-8222-222222222222',
+    created_at: '2026-12-11T00:00:00Z', unread: true };
+  const event = { ...chat, id: 2, title: 'Заказ выполнен', href: '/orders/9' };
+  const page = { telegram_available: false, results: [chat, event], next: null, previous: null };
+  await network([{ body: { ...page, unread_count: 7, unread_conversation_count: 2, unread_chat_message_count: 5 } }], async calls => {
+    assert.deepEqual(await notificationsClient.unreadCounts(signal), { notifications: 1, conversations: 2 });
+    assert.equal(calls[0].url, '/api/v1/notifications/');
+  });
+  const next = '/api/v1/notifications/?page=2';
+  await network([{ body: { ...page, next } },
+    { body: { ...page, results: [chat, event, { ...chat, id: 3, unread: false }] } }], async calls => {
+    assert.deepEqual(await notificationsClient.unreadCounts(signal), { notifications: 1, conversations: undefined });
+    assert.equal(calls[1].url, next);
+  });
+});
+
+test('marking all unread notices follows pagination and refreshes the bell after confirmed reads', async () => {
+  const { notificationsClient, notificationsReadEvent } = compile(path.join(root, 'lib/api/notifications.ts'));
+  const signal = new AbortController().signal;
+  const href = '/chats/22222222-2222-4222-8222-222222222222';
+  const first = { id: 1, unread: true, href };
+  const second = { id: 3, unread: true, href };
+  const order = { id: 2, unread: true, href: '/orders/9' };
+  const page = { telegram_available: false, results: [first, order], next: '/api/v1/notifications/?cursor=next', previous: null };
+  const events = [];
+  const priorWindow = global.window;
+  global.window = { dispatchEvent: event => events.push(event.type) };
+  try {
+    await network([
+      { body: page }, { body: { ...page, next: null, results: [first, second, { ...second, id: 4, unread: false }] } },
+      { body: { csrf_token: 'fixture' } }, { status: 204 }, { body: { csrf_token: 'fixture' } }, { status: 204 },
+      { body: { csrf_token: 'fixture' } }, { status: 204 },
+    ], async calls => {
+      await notificationsClient.readUnread(signal);
+      assert.deepEqual(calls.filter(call => call.method === 'POST').map(call => call.url), [
+        '/api/v1/notifications/1/read/', '/api/v1/notifications/2/read/', '/api/v1/notifications/3/read/',
+      ]);
+      assert.deepEqual(events, [notificationsReadEvent]);
+    });
+    const confirmed = [];
+    await network([
+      { body: { ...page, next: null } },
+      { body: { csrf_token: 'fixture' } }, { status: 204 }, { body: { csrf_token: 'fixture' } }, { status: 403, body: {} },
+    ], async () => {
+      await assert.rejects(notificationsClient.readUnread(signal, id => confirmed.push(id)), /403/);
+      assert.deepEqual(confirmed, [1]);
+      assert.deepEqual(events, [notificationsReadEvent, notificationsReadEvent]);
+    });
+  } finally { global.window = priorWindow; }
+});
+
 test('existing callers remain on v1 without specifying a version', async () => {
   await network([{ body: { user: { id: 7 } } }], async calls => {
     await client.apiRequest('auth/me/'); assert.equal(calls[0].url, '/api/v1/auth/me/');

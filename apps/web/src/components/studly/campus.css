@@ -1285,15 +1285,20 @@
   .studly-app .catalog-layout--collapsed .filter-toggle span { display: inline; }
 }
 
+.studly-app .service-card .service-cover-photo { height: auto; aspect-ratio: 3 / 1; padding: 0; }
+.studly-app .service-cover-photo img { object-fit: cover; }
+.studly-app .service-cover-photo::before, .studly-app .service-cover-photo::after { display: none; }
+
 .studly-app .search-form input::-webkit-search-cancel-button { display: none; }
 .studly-app .search-subject-suggestions { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
 
-.studly-app .notification-bell { position: relative; }
-.studly-app .notification-bell-count {
+.studly-app :is(.notification-bell, .nav-item[href="/chats"], .bottom-item[href="/chats"]) { position: relative; }
+.studly-app .unread-badge {
   position: absolute; inset: -5px -5px auto auto; min-width: 18px; height: 18px; padding: 0 4px; display: grid;
   place-items: center; border-radius: 12px; background: #c02537; color: #fff; font-size: 10px; font-weight: 750;
   border: 1px solid var(--surface);
 }
+.studly-app .bottom-item .unread-badge { inset: 3px 4px auto auto; }
 .studly-app .cookie-notice {
   position: fixed; z-index: 24; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 12px;
   max-width: min(460px, calc(100% - 32px)); padding: 12px 14px; border: 1px solid var(--line);
@@ -1305,3 +1310,17 @@
 @media (max-width: 700px) {
   .studly-app .cookie-notice { bottom: calc(86px + env(safe-area-inset-bottom)); }
 }
+.studly-app .card-reviews {
+  align-self: flex-start;
+  display: inline-block;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 10px;
+  position: relative;
+  z-index: 1;
+}
+.studly-app .card-reviews span { color: #e99a16; }
+.studly-app .card-reviews:hover { color: var(--accent-ink); text-decoration: underline; }
+
+.studly-app .home-search-suggestions { margin-top:12px; }
+.studly-app .home-search-suggestions a { white-space:normal; }
