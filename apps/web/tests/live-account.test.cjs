@@ -109,6 +109,16 @@ test('portfolio pagination follows the same API resource and rejects escaped res
   });
   await assert.rejects(api.accountClient.portfolio(undefined, 'https://outside.invalid/api/v1/staff/users/'), error => error.status === 502);
 });
+test('portfolio accepts DOC and DOCX at exactly 10 MiB without requiring a browser MIME guess', () => {
+  const limit = 10 * 1024 ** 2;
+  for (const [extension, content_type] of [
+    ['DOC', 'application/msword'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  ]) {
+    assert.equal(api.portfolioFileProblem({ name: `example.${extension}`, type: '', size: limit }), '');
+    assert.equal(api.readExample({ ...upload(), content_type }).content_type, content_type);
+  }
+  assert.match(api.portfolioFileProblem({ size: limit + 1 }), /10 МиБ/);
+});
 test('adding a portfolio link sends only the version, title and URL after obtaining fresh CSRF', async () => {
   await network([{ body: { csrf_token: 'fixture-csrf' } }, { status: 201, body: { example: link(), moderation: moderation({ revision: 5 }) } }], async calls => {
     const result = await api.accountClient.addExample({ title: 'Work', url: link().url }, { revision: 4, request_key: uuid });

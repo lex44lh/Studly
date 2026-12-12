@@ -12,6 +12,10 @@
 
 ## Сеансы
 
+- [Личная передача и портфолио. Подготовка Frontend к выкладке — 12.12.2026](git/2026-12-12_04-55_in-person-frontend-push.md)
+
+- [Личная передача, удаление услуг и примеры работ — 12.12.2026](frontend/api-integration/2026-12-12_02-03_in-person-portfolio.md)
+
 - [Рабочий Frontend в GitHub — 12.12.2026](git/2026-12-12_01-36_github-live-snapshot.md)
 
 - [Live. Перенос правок на рабочий снимок — 12.12.2026](frontend/api-integration/2026-12-12_01-10_live-publish-reconciliation.md)

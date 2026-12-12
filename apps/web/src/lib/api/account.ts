@@ -58,6 +58,19 @@ export function portfolioContentPath(id: string, path: string): string {
   if (!uuid.test(id) || path !== `/api/v1/portfolio/${id}/content/`) invalid();
   return path;
 }
+const portfolioFileTypes = ["image/png", "image/jpeg", "image/webp", "application/pdf", "application/msword",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document"];
+const portfolioExtensions = /\.(?:png|jpe?g|webp|pdf|docx?)$/i;
+export const portfolioFileAccept = [...portfolioFileTypes, ".jpg", ".jpeg", ".png", ".webp", ".pdf", ".doc", ".docx"].join(",");
+
+export function portfolioFileProblem(file: File | null) {
+  if (!file?.size || file.size > 10 * 1024 * 1024) return "Выберите непустой файл до 10 МиБ.";
+  if (!portfolioFileTypes.includes(file.type) && !portfolioExtensions.test(file.name)) {
+    return "Поддерживаются PNG, JPEG, WebP, PDF, DOC и DOCX.";
+  }
+  return "";
+}
+
 export function readExample(value: PortfolioExample): PortfolioExample {
   if (!value || typeof value.id !== "string" || !uuid.test(value.id) || typeof value.title !== "string" ||
       !["link", "file"].includes(value.kind) || !integer(value.size) || typeof value.created_at !== "string") invalid();
@@ -65,7 +78,7 @@ export function readExample(value: PortfolioExample): PortfolioExample {
     if (typeof value.url !== "string" || value.content_url !== null || value.content_type !== null || value.size !== 0) invalid();
     safePortfolioUrl(value.url);
   } else {
-    if (value.url !== null || typeof value.content_url !== "string" || !["image/png", "application/pdf"].includes(value.content_type ?? "")) invalid();
+    if (value.url !== null || typeof value.content_url !== "string" || !portfolioFileTypes.includes(value.content_type ?? "")) invalid();
     portfolioContentPath(value.id, value.content_url);
   }
   return value;

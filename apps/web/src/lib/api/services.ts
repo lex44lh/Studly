@@ -1,10 +1,14 @@
 import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
 import { readService, type Rating, type Service, type ServicePage } from "./catalog";
+import { safePortfolioUrl } from "./account";
+import { isDeliveryMethod, type DeliveryMethod } from "../catalog/delivery";
 
 export type ServiceExtra = { id: string; title: string; price_amount: string; extra_days: number };
 export type CatalogTerm = { id: string; name: string };
+export type PublicPortfolioExample = { id: string; title: string; kind: "file" | "link"; url: string };
 export type ServiceV2 = Service & { revision: number; category: string; extras: ServiceExtra[];
-  subject?: CatalogTerm | null; help_type?: CatalogTerm | null };
+  subject?: CatalogTerm | null; help_type?: CatalogTerm | null;
+  delivery_method?: DeliveryMethod; portfolio_examples?: PublicPortfolioExample[] };
 export type PublicReview = {
   id: number; rating: number; text: string; created_at: string;
   service_id: number; service_title: string; service_available: boolean;
@@ -20,7 +24,7 @@ export type OwnService = ServiceV2 & {
 export type Page<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 export type VersionedServiceAction = { revision: number; request_key: string };
 export type ServiceDraftInput = VersionedServiceAction & Partial<Pick<ServiceV2,
-  "title" | "description" | "category" | "price_amount" | "duration_days" | "included" | "extras"
+  "title" | "description" | "category" | "price_amount" | "duration_days" | "included" | "extras" | "delivery_method"
 >> & { portfolio_example_ids?: string[]; subject_id?: string | null; help_type_id?: string | null };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const amount = /^\d{1,8}\.\d{2}$/;
@@ -32,12 +36,22 @@ function idPath(id: string | number) {
 export function readServiceV2(value: ServiceV2): ServiceV2 {
   readService(value);
   if (!Number.isSafeInteger(value.revision) || value.revision < 1 || !amount.test(value.price_amount) || value.duration_days > 32767 || typeof value.category !== "string" ||
+    (value.delivery_method !== undefined && !isDeliveryMethod(value.delivery_method)) ||
     !Array.isArray(value.extras) || value.extras.length > 50) invalid();
   const ids = new Set<string>();
   for (const item of value.extras) {
     if (!item || typeof item.id !== "string" || !uuid.test(item.id) || ids.has(item.id) || typeof item.title !== "string" ||
       typeof item.price_amount !== "string" || !amount.test(item.price_amount) || !Number.isInteger(item.extra_days) || item.extra_days < 0 || item.extra_days > 32766) invalid();
     ids.add(item.id);
+  }
+  if (value.portfolio_examples !== undefined) {
+    if (!Array.isArray(value.portfolio_examples)) invalid();
+    for (const example of value.portfolio_examples) {
+      if (!example || typeof example.id !== "string" || !uuid.test(example.id) || typeof example.title !== "string" ||
+          typeof example.url !== "string" || !["file", "link"].includes(example.kind)) invalid();
+      if (example.kind === "link") safePortfolioUrl(example.url);
+      else if (example.url !== `/api/v2/services/${value.id}/examples/${example.id}/content/`) invalid();
+    }
   }
   return value;
 }

@@ -11,6 +11,7 @@ import { CampusServiceCover } from "@/components/studly/CampusServiceCover";
 import { Icon } from "@/components/studly/Icon";
 import { servicesClient } from "@/lib/api/services";
 import { money } from "@/lib/api/catalog";
+import { deliveryLabels } from "@/lib/catalog/delivery";
 import { CHAT_FILE_EXTENSIONS, chatAttachmentPath, chatFileProblem, commerceClient, mergeMessages, type ChatAttachment, type Conversation, type Message, type MoneySnapshot, type OrderAction, type OrderV2, type QuoteExtra, type QuoteV2 } from "@/lib/api/commerce";
 import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { allowedOrderActions, clearPurchaseIntent, discoverPurchaseIntent, outcomeUnknown, pendingPurchaseStorageKey, savePurchaseIntent, type OrderRole } from "./protocol";
@@ -53,7 +54,9 @@ function Snapshot({ value }: { value: MoneySnapshot }) {
     {value.selected_extras.map(extra => <div key={extra.id}><dt>{extra.title} · +{extra.extra_days} дн.</dt><dd>{displayMoney.format(Number(extra.price_amount))}</dd></div>)}
     <div><dt>Комиссия платформы · {Number(value.buyer_fee_percent)}%</dt><dd>{displayMoney.format(Number(value.buyer_fee_amount))}</dd></div>
     <div className={styles.total}><dt>Итого</dt><dd>{displayMoney.format(Number(value.total_amount))}</dd></div>
-  </dl><p className={styles.muted}>Срок: {value.duration_days} дн.</p></>;
+  </dl><p className={styles.muted}>Срок: {value.duration_days} дн.</p>
+    {value.delivery_method && <p className={styles.muted}>Способ передачи · {deliveryLabels[value.delivery_method]}</p>}
+  </>;
 }
 
 type QuoteProps = { serviceId: string; extras: QuoteExtra[]; serviceRevision?: number; performerId?: number; onRestoreExtras?: (ids: string[]) => void; onLockChange?: (locked: boolean) => void };
@@ -260,7 +263,7 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
     {order.performer.id === viewer && order.seller_fee_percent != null && <p className={styles.note}>
       Комиссия исполнителя — {Number(order.seller_fee_percent)}%. Удержание заработка длится 72 часа с завершения заказа. <Link href="/payouts">Перейти к выплатам</Link>
     </p>}
-    {order.fulfillment && <FulfillmentActions order={order} viewer={viewer} onChanged={setUpdated} initialDispute={disputeOpen} />}
+    {order.fulfillment && <FulfillmentActions order={order} viewer={viewer} onChanged={setUpdated} onRefresh={reload} initialDispute={disputeOpen} />}
   </div>;
   const allowed = (allowedOrderActions(order, viewer) as OrderAction[])
     .filter(action => action !== "cancel" || ["unpaid", "declined"].includes(order.payment_status));
@@ -316,7 +319,7 @@ function OrderContent({ id, serviceId, disputeOpen }: OrderView) {
         {write.error instanceof ApiError && write.error.status === 409 && <p className={styles.note} role="status">Заказ изменился. Проверьте текущий статус.</p>}
       </section>
     </article>
-    {order.fulfillment && <FulfillmentActions order={order} viewer={viewer} onChanged={setUpdated} initialDispute={disputeOpen} />}
+    {order.fulfillment && <FulfillmentActions order={order} viewer={viewer} onChanged={setUpdated} onRefresh={reload} initialDispute={disputeOpen} />}
   </div>;
 }
 function OrderReceipt({ order }: { order: OrderV2 }) {

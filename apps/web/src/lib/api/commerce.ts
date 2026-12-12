@@ -1,10 +1,12 @@
 import { ApiError, apiMutation, apiRequest, pagePath } from "./client";
+import { isDeliveryMethod, type DeliveryMethod } from "../catalog/delivery";
 
 export type QuoteExtra = { id: string; title: string; price_amount: string; extra_days: number };
 export type MoneySnapshot = {
   title: string; description: string; included: string[]; duration_days: number; currency: "RUB";
   base_price_amount: string; selected_extras: QuoteExtra[]; price_amount: string;
   buyer_fee_percent: string; buyer_fee_amount: string; total_amount: string; tariff_code: string;
+  delivery_method?: DeliveryMethod;
 };
 export type QuoteV2 = MoneySnapshot & { quote_id: string; service_id: number; service_revision: number; performer_id: number; extras_amount: string };
 const paymentStatuses = ["unpaid", "registering", "pending", "declined", "paid", "part_refund", "refunded", "reversed"] as const;
@@ -64,6 +66,7 @@ function numberId(id: string | number): string { if (!/^\d+$/.test(String(id)) |
 function uuidId(id: string): string { if (!uuid(id)) throw new ApiError(404, null); return id; }
 function readMoney<T extends MoneySnapshot>(value: T): T {
   if (!value || typeof value.title !== "string" || typeof value.description !== "string" || !strings(value.included) || !positive(value.duration_days) || value.currency !== "RUB" ||
+    (value.delivery_method !== undefined && !isDeliveryMethod(value.delivery_method)) ||
     ![value.base_price_amount, value.price_amount, value.buyer_fee_percent, value.buyer_fee_amount, value.total_amount].every(decimal) ||
     typeof value.tariff_code !== "string" || !value.tariff_code || !Array.isArray(value.selected_extras)) invalid();
   value.selected_extras.forEach(extra => { if (!extra || !uuid(extra.id) || typeof extra.title !== "string" || !decimal(extra.price_amount) || !Number.isSafeInteger(extra.extra_days) || extra.extra_days < 0) invalid(); });

@@ -15,6 +15,7 @@ type Detail = {
   description: string;
   price: string;
   duration: string;
+  delivery?: string;
   seller: string;
   profileId: number;
   included: string[];
@@ -31,6 +32,7 @@ type ExampleDetail = Pick<Detail, "title" | "description" | "price" | "duration"
 type DetailProps = {
   service: Detail;
   extras?: ReactNode;
+  portfolio?: ReactNode;
   reviews?: ReactNode;
   order: ReactNode;
   chat: ReactNode;
@@ -78,7 +80,9 @@ export function ServiceDetail(props: DetailProps) {
           </div>
           {example && <p className="sd-kicker">ДЕМОНСТРАЦИОННЫЙ ПРИМЕР</p>}
           <h1 id="service-title" tabIndex={-1}>{service.title}</h1>
-          <div className="sd-facts"><div><span>{example ? "Пример цены" : "Стоимость услуги"}</span><strong>{service.price}</strong></div><div><span><Icon name="clock" />{example ? "Продолжительность" : "Срок выполнения"}</span><strong>{service.duration}</strong></div></div>
+          <div className="sd-facts"><div><span>{example ? "Пример цены" : "Стоимость услуги"}</span><strong>{service.price}</strong></div><div><span><Icon name="clock" />{example ? "Продолжительность" : "Срок выполнения"}</span><strong>{service.duration}</strong></div>
+            {listing?.service.delivery && <div><span>Способ передачи</span><strong>{listing.service.delivery}</strong></div>}
+          </div>
         </header>
 
         <section className="sd-panel sd-performer" aria-labelledby="performer-title">
@@ -97,6 +101,10 @@ export function ServiceDetail(props: DetailProps) {
         </section>
 
         {listing && <>
+          {listing.portfolio && <section className="sd-panel sd-portfolio" aria-labelledby="portfolio-title">
+            <div className="sd-section-label"><h2 id="portfolio-title">Примеры работ</h2></div>
+            {listing.portfolio}
+          </section>}
           {listing.extras && <section className="sd-panel sd-extras" aria-labelledby="extras-title">
             <div className="sd-section-label"><h2 id="extras-title">Дополнительные услуги</h2></div>
             {listing.extras}

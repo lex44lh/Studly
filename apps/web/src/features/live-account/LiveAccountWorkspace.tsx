@@ -11,7 +11,7 @@ import { LiveAccess, LiveState, useLiveResource } from "@/features/live/shared";
 import { payoutsClient } from "@/lib/api/payouts";
 import { money } from "@/lib/api/catalog";
 import { PublicReviews, ReviewStars } from "@/components/catalog/PublicReviews";
-import { accountClient, safePortfolioUrl, portfolioContentPath, type LiveAccount, type PerformerModeration, type PortfolioExample, type AccountVersion, type PortfolioPage } from "@/lib/api/account";
+import { accountClient, safePortfolioUrl, portfolioContentPath, portfolioFileAccept, portfolioFileProblem, type LiveAccount, type PerformerModeration, type PortfolioExample, type AccountVersion, type PortfolioPage } from "@/lib/api/account";
 import { registrationClient, registrationRevisionAfterSave } from "@/lib/api/registration";
 import { requestKey } from "@/lib/api/client";
 import { djangoAdminUiEnabled, telegramRegistrationEnabled } from "@/lib/data-mode";
@@ -228,7 +228,10 @@ function PortfolioPanel({ moderation, writer, refreshKey, revisions, onDirtyChan
   async function add(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (portfolioWriter.blocked) return; setError("");
     if (!title.trim()) { setError("Укажите название работы."); return; }
-    if (kind === "file" && (!file || !file.size || file.size > 10 * 1024 * 1024 || !["image/png", "image/jpeg", "image/webp", "application/pdf"].includes(file.type))) { setError("Выберите PNG, JPEG, WebP или PDF до 10 МиБ."); return; }
+    if (kind === "file") {
+      const problem = portfolioFileProblem(file);
+      if (problem) { setError(problem); return; }
+    }
     if (kind === "link") { try { safePortfolioUrl(url); } catch { setError("Нужна HTTP(S)-ссылка без учётных данных."); return; } }
     const intent = version(chain.resolve(base.current ?? moderation.revision));
     const input = kind === "file" ? { title, file: file! } : { title, url };
@@ -267,8 +270,8 @@ function PortfolioPanel({ moderation, writer, refreshKey, revisions, onDirtyChan
           <input id="live-example-url" type="url" value={url} required maxLength={2000} onChange={event => { touched(); setUrl(event.target.value); }} placeholder="https://" />
         </div> : <div className={styles.field} key="file">
           <label htmlFor="live-example-file">Файл с примером работы</label>
-          <input id="live-example-file" ref={fileInput} type="file" required accept="image/png,image/jpeg,image/webp,application/pdf" onChange={event => { touched(); setFile(event.target.files?.[0] ?? null); }} />
-          <p className={styles.hint}>Размер и формат файла проверяются при загрузке.</p>
+          <input id="live-example-file" ref={fileInput} type="file" required accept={portfolioFileAccept} onChange={event => { touched(); setFile(event.target.files?.[0] ?? null); }} />
+          <p className={styles.hint}>PNG, JPEG, WebP, PDF, DOC и DOCX до 10 МиБ.</p>
         </div>}
         {error && <p className={styles.error} role="alert">{error}</p>}
         <button className={styles.secondary} type="submit">Добавить пример</button>

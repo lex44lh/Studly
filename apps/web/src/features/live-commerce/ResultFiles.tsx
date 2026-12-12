@@ -20,8 +20,8 @@ function message(error: unknown) {
   return apiErrorMessage(error);
 }
 
-export function OrderResultFiles({ orderId, buyer, published, data, canEdit, disabled, refresh, setPending }: {
-  orderId: number; buyer: boolean; published: boolean; data: ResultList | undefined; canEdit: boolean; disabled: boolean;
+export function OrderResultFiles({ orderId, buyer, published, inPerson, data, canEdit, disabled, refresh, setPending }: {
+  orderId: number; buyer: boolean; published: boolean; inPerson: boolean; data: ResultList | undefined; canEdit: boolean; disabled: boolean;
   refresh: () => void; setPending: (pending: boolean) => void;
 }) {
   const [pending, setQueue] = useState<File[]>([]);
@@ -31,7 +31,7 @@ export function OrderResultFiles({ orderId, buyer, published, data, canEdit, dis
   const control = useRef<HTMLInputElement>(null);
   const hint = useId();
   const write = useWrite(`result-files:${orderId}`);
-  const edit = canEdit && !buyer && !published && data?.can_upload;
+  const edit = data?.can_upload && (inPerson || (canEdit && !buyer && !published));
   const blocked = disabled || Boolean(progress) || write.busy;
   const refreshAfter = () => { refresh(); setSelectionError(""); };
 
@@ -70,26 +70,29 @@ export function OrderResultFiles({ orderId, buyer, published, data, canEdit, dis
   return <div className={styles.resultFiles}>
     {data?.files.length ? <ul className={styles.resultFileList}>{data.files.map(file => <li key={file.id}>
       <Icon name="paperclip" size={18} />
-      <div className={styles.resultFileInfo}><strong>{file.filename}</strong><small>{fileSize(file.size)}</small></div>
+      <div className={styles.resultFileInfo}><strong>{file.filename}</strong><small>
+        {inPerson && file.uploader_role && (file.uploader_role === "buyer" ? "Получение · " : "Передача · ")}
+        {fileSize(file.size)}</small></div>
       <a href={resultDownloadPath(orderId, file.id)} download={file.filename} className={styles.secondary} aria-label={`Скачать ${file.filename}`}>Скачать</a>
-      {edit && <button className={styles.resultRemove} type="button" disabled={blocked || pending.length > 0}
+      {(file.can_delete ?? (!inPerson && edit)) && <button className={styles.resultRemove} type="button" disabled={blocked || pending.length > 0}
         aria-label={`Удалить ${file.filename}`} onClick={() => { void remove(file.id); }}><Icon name="close" size={18} /></button>}
-    </li>)}</ul> : data && <p className={styles.muted}>{published ? "Исполнитель передал результат без приложенных файлов." :
+    </li>)}</ul> : data && <p className={styles.muted}>{inPerson ? "Фото пока нет." : published ? "Исполнитель передал результат без приложенных файлов." :
       buyer ? "Здесь появятся файлы после сдачи работы." : "Работа пока без файлов."}</p>}
     {edit && <div className={styles.resultUpload}>
-      <input ref={control} type="file" multiple hidden aria-label="Файлы результата" onChange={event => {
+      <input ref={control} type="file" multiple hidden aria-label={inPerson ? "Фото личной передачи" : "Файлы результата"}
+        accept={data.allowed_content_types?.join(",")} onChange={event => {
         choose(event.currentTarget.files);
         event.currentTarget.value = "";
       }} />
       <button className="page-button-secondary" type="button" disabled={blocked || write.unknown}
-        aria-describedby={hint} onClick={() => control.current?.click()}><Icon name="paperclip" size={18} />Добавить файлы</button>
-      <p className={styles.muted} id={hint}>Любые форматы. До {fileSize(data.max_file_size)} на файл, {fileSize(data.max_total_size)} на заказ и {data.max_files} файлов.</p>
+        aria-describedby={hint} onClick={() => control.current?.click()}><Icon name="paperclip" size={18} />{inPerson ? "Добавить фото" : "Добавить файлы"}</button>
+      <p className={styles.muted} id={hint}>{data.allowed_content_types ? "JPEG, PNG или WebP." : "Любые форматы."} До {fileSize(data.max_file_size)} на файл, {fileSize(data.max_total_size)} на заказ и {data.max_files} файлов.</p>
     </div>}
     {!!pending.length && edit && <div className={styles.resultQueue}>
       <ul>{pending.map((file, i) => <li key={`${i}:${file.name}:${file.size}`}>{file.name} · {fileSize(file.size)}</li>)}</ul>
       <div className={styles.actions}>
         <button type="button" className="page-button-secondary" disabled={blocked}
-          onClick={() => { void send(); }}>{write.unknown ? "Повторить загрузку" : "Загрузить файлы"}</button>
+          onClick={() => { void send(); }}>{write.unknown ? "Повторить загрузку" : inPerson ? "Загрузить фото" : "Загрузить файлы"}</button>
         <button type="button" className="page-button-secondary" disabled={blocked || write.unknown}
           onClick={() => { setQueue([]); setPending(false); }}>Убрать выбранные</button>
       </div>

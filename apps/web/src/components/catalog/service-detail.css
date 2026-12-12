@@ -38,6 +38,7 @@
 .studly-app .sd-prose { white-space:pre-wrap; margin:0; line-height:1.75; }
 .studly-app .sd-included { display:grid; gap:14px; padding:0; margin:0; list-style:none; }
 .studly-app .sd-included li { display:flex; align-items:flex-start; gap:12px; }
+.studly-app .sd-portfolio a { color:var(--accent-ink); text-decoration:underline; text-underline-offset:3px; }
 .studly-app .sd-included li>span { width:24px; height:24px; flex-shrink:0; background:var(--accent-soft); color:var(--accent-ink); border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:13px; }
 .studly-app .sd-muted { color:var(--muted); font-size:14px; margin:0 0 20px; }
 .studly-app .sd-options { display:grid; gap:10px; }

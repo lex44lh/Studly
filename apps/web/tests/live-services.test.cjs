@@ -36,6 +36,15 @@ const own = () => ({ ...service(), status: 'draft', reason: '', portfolio_exampl
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
 const page = (results, next = null) => ({ count: results.length, next, previous: null, results });
 
+test('service drafts persist the selected delivery method and public examples use service-scoped paths', () => {
+  const form = serviceForm({ ...own(), delivery_method: 'in_person' });
+  assert.equal(draftFields(form).delivery_method, 'in_person');
+  assert.equal(draftFields(serviceForm(own())).delivery_method, 'online');
+  const example = { id: uuid, title: 'Word', kind: 'file', url: `/api/v2/services/41/examples/${uuid}/content/` };
+  assert.equal(readServiceV2({ ...service(), portfolio_examples: [example] }).portfolio_examples[0].url, example.url);
+  assert.throws(() => readServiceV2({ ...service(), portfolio_examples: [{ ...example, url: `/api/v1/portfolio/${uuid}/content/` }] }), error => error.status === 502);
+});
+
 test('public services use v2, preserve revision/category/extras and constrain pagination to the v2 resource', async () => {
   const calls = [];
   global.fetch = async url => { calls.push(url); return json(url.includes('/41/') ? service() : page([service()], 'http://internal:8000/api/v2/services/?page=2')); };

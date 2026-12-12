@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { catalogSubjects } from "@/lib/catalog/taxonomy";
+import { deliveryLabels, isDeliveryMethod } from "@/lib/catalog/delivery";
 import { CampusServiceCard } from "@/components/studly/CampusServiceCard";
 import BackButton from "@/components/BackButton";
 import { PageHeading } from "@/components/studly/PageHeading";
@@ -101,6 +102,9 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "", su
           : await servicesClient.patch(pending.id, pending.input, controller.signal);
         if (controller.signal.aborted) return;
         setService(saved);
+        if (pending.input.delivery_method === "in_person" && saved.delivery_method !== "in_person") {
+          throw new Error("Сервер пока не сохранил способ передачи «При личной встрече».");
+        }
         setForm(serviceForm(saved));
         setDirty(false);
         if (pending.publish) {
@@ -150,6 +154,14 @@ export function EditorForm({ initial, examples, reload, ownerId, seller = "", su
         <select className={styles.select} value={form.helpType} onChange={event => patch({ helpType: event.target.value })}>
           <option value="">Не указан</option>
           {helpTypes.map(term => <option key={term.id} value={term.id}>{term.name}</option>)}
+        </select>
+      </label>
+      <label className={styles.field}>Способ передачи
+        <select className={styles.select} value={form.deliveryMethod} onChange={event => {
+          const value = event.target.value;
+          if (isDeliveryMethod(value)) patch({ deliveryMethod: value });
+        }}>
+          {Object.entries(deliveryLabels).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
         </select>
       </label>
       <label className={styles.field}>Описание<textarea className={styles.textarea} value={form.description} maxLength={10000} onChange={event => patch({ description: event.target.value })} /></label>
